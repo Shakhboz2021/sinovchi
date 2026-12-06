@@ -17,7 +17,8 @@ PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter",
            "unittest", "pytest")
 LOG_PARSERS = ("flutter", "dart-analyze", "unittest", "pytest")  # natija logdan o'qiladi, reports kerak emas
 STATIC_PARSERS = ("checkstyle", "spotbugs", "pmd", "sarif")
-DRIVERS = ("command", "api", "security", "i18n")
+DRIVERS = ("command", "api", "security", "i18n", "audit")
+APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
 SELECTS = ("unit", "widget", "golden", "all")
 REQUIRES = ("docker",)
@@ -199,9 +200,13 @@ def parse(data: dict, source: Path | None = None) -> Config:
         _check_keys(where, k, ("repo", "cmd", "reports", "parser", "timeout", "enabled", "env", "driver",
                                "requires", "fail_on", "options", "rerun"))
         repo = k.get("repo")
-        if repo not in repos:
-            raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
         driver = k.get("driver", "command")
+        if driver == "audit":
+            repo = repo or ""
+            if repo and (repo not in targets or targets[repo].kind not in APP_TARGETS):
+                raise ConfigError(f"{where}: repo '{repo}' — [targets] dagi ilova (apk/aab/ipa/ios-app) bo'lsin yoki bo'sh")
+        elif repo not in repos:
+            raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
         if driver not in DRIVERS:
             raise ConfigError(f"{where}: driver — {', '.join(DRIVERS)} dan biri")
         if driver == "command":

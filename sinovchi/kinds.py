@@ -14,6 +14,7 @@ KINDS = {
     "mob.e2e": {"area": "mobile", "title": "Mobile: E2E"},
     "mob.i18n": {"area": "mobile", "title": "Mobile: ko'p tillilik"},
     "mob.static": {"area": "mobile", "title": "Mobile: statik tahlil"},
+    "app.audit": {"area": "app", "title": "Ilova: audit (apk/aab/ipa)"},
     "web.e2e": {"area": "web", "title": "Web: brauzer E2E"},
     "acceptance": {"area": "common", "title": "Qabul ssenariylari (AC)"},
     "regression": {"area": "common", "title": "Regressiya"},

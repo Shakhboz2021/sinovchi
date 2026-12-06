@@ -111,6 +111,8 @@ def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
     from .drivers import api, apictx, i18n, security
     suite = results.Suite(kind=k.id, repo=k.repo, cmd=f"(ichki: {k.driver})")
     t0 = time.time()
+    if k.driver == "audit":
+        return audit_suite(cfg, k, suite, t0)
     if k.driver == "i18n":
         repo = cfg.repos[k.repo].path
         if not repo.is_dir():
@@ -135,6 +137,38 @@ def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
         suite.status = "not_applicable"
     else:
         suite.status = results.suite_status(cases)
+    return suite
+
+
+def audit_suite(cfg: Config, k: KindConf, suite: results.Suite, t0: float) -> results.Suite:
+    from .config import APP_TARGETS
+    from .drivers import appaudit
+    names = [k.repo] if k.repo else [t.name for t in cfg.targets.values() if t.kind in APP_TARGETS]
+    suite.repo = k.repo or "_all"
+    if not names:
+        suite.status, suite.message = "not_applicable", "[targets] da ilova (apk/aab/ipa/ios-app) yo'q"
+        return suite
+    msgs = []
+    for n in names:
+        t = cfg.targets[n]
+        try:
+            found, info = appaudit.audit(Path(t.location), t.kind, k.options)
+        except (appaudit.AuditError, OSError, KeyError, ValueError) as e:
+            suite.cases.append(results.Case(name=f"{n}: audit", classname=n, status="error",
+                                            message=redact(str(e))[:results.MSG_LIMIT]))
+            msgs.append(f"{n}: xato")
+            continue
+        cases, msg = appaudit.to_cases(found, info, k.fail_on)
+        for c in cases:
+            c.name = f"{n}: {c.name}" if len(names) > 1 else c.name
+            c.classname = f"{n}.{c.classname}"
+        suite.cases += cases
+        msgs.append(f"{n}: {msg}" if len(names) > 1 else msg)
+    suite.duration = time.time() - t0
+    suite.status = results.suite_status(suite.cases)
+    if all(c.status == "error" for c in suite.cases):
+        suite.status = "error"                     # birorta ham ilova o'qilmadi
+    suite.message = redact("; ".join(msgs + [c.message for c in suite.cases if c.status == "error"]))
     return suite
 
 
@@ -333,7 +367,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     t0 = time.time()
     first = list(extra(run_dir, progress)) if extra else []
     from . import targets as tg
-    for rname in sorted({k.repo for k in chosen}):
+    for rname in sorted({k.repo for k in chosen if k.repo in cfg.repos}):
         err = tg.ensure(cfg.repos[rname], cfg.name)
         if err and progress:
             progress(f"⚠️ {rname}: manba olinmadi — {err}")
@@ -347,10 +381,10 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         out = []
         for k in items:
             if progress:
-                progress(f"→ {k.id} ({k.repo})")
+                progress(f"→ {k.id} ({k.repo or 'barcha ilovalar'})")
             s = run_kind(cfg, k, run_dir, ctx_cache)
             if progress:
-                progress(f"  {k.id} ({k.repo}): {s.status}")
+                progress(f"  {k.id} ({k.repo or 'barcha ilovalar'}): {s.status}")
             out.append(s)
         return out
 

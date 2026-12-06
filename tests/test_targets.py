@@ -163,7 +163,7 @@ class GitAndInitTest(TmpHome):
         self.assertEqual(data["web"]["base_url"], "https://staging.acme.invalid")
         self.assertIn("staging.acme.invalid", data["safety"]["allowed_hosts"])
         self.assertEqual(data["targets"]["app-release"], {"kind": "apk", "location": str(apk.resolve())})
-        self.assertIn("0036 B bosqichida", out)
+        self.assertIn("app.audit", out)
         cfg = config.load(paths.project_config("mix"))
         self.assertEqual(cfg.targets["app-release"].kind, "apk")
 
