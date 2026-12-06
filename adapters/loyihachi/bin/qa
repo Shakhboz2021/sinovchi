@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Loyihaçi plagini: `loyihachi qa …` shu faylni chaqiradi (plugin.json → commands.qa.exec)."""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ADAPTER = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(ADAPTER))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, ADAPTER)
+
+from adapter import main  # noqa: E402
+
+sys.exit(main())
