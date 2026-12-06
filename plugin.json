@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "name": "qa",
+  "version": "0.1.0",
+  "requires_platform": ">=0.28",
+  "title": {"uz-Latn": "Sinovçi", "ru": "Sinovçi", "en": "Sinovçi"},
+  "commands": {
+    "qa": {
+      "exec": ["adapters/loyihachi/bin/qa"],
+      "help": {
+        "uz-Latn": "QA: testlarni yuritish, spec jadvali, backlog va panel bo'limi",
+        "ru": "QA: запуск тестов, таблица в спеке, бэклог и раздел в панели",
+        "en": "QA: run tests, fill the spec table, backlog and the panel section"
+      }
+    }
+  }
+}
