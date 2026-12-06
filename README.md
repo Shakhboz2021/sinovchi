@@ -21,6 +21,20 @@ bin/sinovchi clean -p demo --keep 20
 ```
 Chiqish kodi: `0` — o'tdi, `1` — yiqilgan yoki xato bor, `2` — foydalanish/konfiguratsiya xatosi.
 
+Har yugurishdan keyin natija papkasida `report.md` va `report.html` (o'zi yetarli, tashqi resurssiz) yoziladi:
+xulosa («Chiqarish mumkinmi»), tur × repo jadvali, regressiya, xavfli joylar, yiqilgan testlar (golden rasmlari bilan).
+
+## Regressiya
+Har yugurish bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda oldingi yugurish bilan.
+Natijada yangi yiqilgan, tuzalgan, hali yiqilgan va beqaror testlar ajratiladi.
+```bash
+bin/sinovchi diff -p demo                 # oxirgi ikki yugurish
+bin/sinovchi baseline -p demo set latest  # joriy holatni baza qilib qadash (clean uni o'chirmaydi)
+bin/sinovchi baseline -p demo clear
+```
+`rerun = true` bo'lgan turda yiqilgan testlar bir marta qayta yuritiladi (Flutter'da faqat yiqilgan fayllar);
+ikkinchi urinishda o'tganlari «beqaror» (flaky) deb belgilanadi.
+
 ## Konfiguratsiya
 ```toml
 [project]

@@ -6,7 +6,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import __version__, config, detect, paths, results
+from . import __version__, baseline, config, detect, paths, report, results
 from . import run as runner
 from .kinds import KINDS, title
 
@@ -78,6 +78,8 @@ def cmd_init(args):
                 if k.get("reports"):
                     entry["reports"] = k["reports"]
                 entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
+            if k.get("rerun"):
+                entry["rerun"] = True
             if k.get("requires"):
                 entry["requires"] = k["requires"]
             if k.get("env"):
@@ -139,13 +141,14 @@ def cmd_run(args):
     if not runner.select(cfg, args.kind, args.repo):
         return _err("bajariladigan tur yo'q (konfiguratsiyada [kinds] bo'sh yoki hammasi o'chirilgan)")
     prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
-    run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog)
+    run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog, baseline=args.baseline)
     if args.json:
         print(json.dumps({"run_dir": str(run_dir), **data}, ensure_ascii=False, indent=2))
     else:
         print()
         print("\n".join(_summary_lines(data)))
-        print(f"\nNatija: {run_dir}")
+        print(f"\nChiqarish mumkinmi: {report.verdict(data)[1]}")
+        print(f"Hisobot: {run_dir / 'report.html'}")
     removed = runner.clean(cfg.name, cfg.keep_runs)
     if removed and not args.json:
         print(f"Eski yugurishlar o'chirildi: {len(removed)} ta (keep_runs = {cfg.keep_runs})")
@@ -156,11 +159,55 @@ def cmd_report(args):
     cfg = _cfg(args)
     d = runner.find_run(cfg.name, args.run)
     data = results.read(d / "results.json")
+    if not (d / "report.html").is_file() or args.rebuild:
+        report.write(data, d)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
+    elif args.md:
+        print((d / "report.md").read_text(encoding="utf-8"), end="")
     else:
         print("\n".join(_summary_lines(data)))
-        print(f"\nPapka: {d}")
+        print(f"\nChiqarish mumkinmi: {report.verdict(data)[1]}")
+        print(f"Hisobot: {d / 'report.html'}")
+    return 0
+
+
+def cmd_diff(args):
+    cfg = _cfg(args)
+    runs = runner.list_runs(cfg.name)
+    if args.a and args.b:
+        a, b = args.a, args.b
+    elif args.a:
+        a, b = args.a, (runs[-1] if runs else None)
+    else:
+        if len(runs) < 2:
+            return _err("solishtirish uchun kamida ikki yugurish kerak")
+        a, b = runs[-2], runs[-1]
+    da = results.read(runner.find_run(cfg.name, a) / "results.json")
+    db = results.read(runner.find_run(cfg.name, b) / "results.json")
+    diff = baseline.compare(db, da)
+    print(f"{a} → {b}  (solishtirilgan tur×repo: {diff['compared_suites']})")
+    for key, head in (("new_failures", "❌ yangi yiqilgan"), ("fixed", "✅ tuzalgan"),
+                      ("still_failing", "⏳ hali yiqilgan"), ("flaky", "🔁 beqaror")):
+        print(f"{head}: {len(diff[key])}")
+        for x in diff[key][:50]:
+            print(f"   {x}")
+    print(f"yangi test: {diff['new_tests']}, yo'qolgan: {diff['removed_tests']}")
+    return 1 if diff["new_failures"] else 0
+
+
+def cmd_baseline(args):
+    cfg = _cfg(args)
+    if args.action == "set":
+        rid = runner.find_run(cfg.name, args.run).name
+        baseline.pin(cfg.name, rid)
+        print(f"Baza qadaldi: {rid} (clean uni o'chirmaydi)")
+    elif args.action == "clear":
+        baseline.unpin(cfg.name)
+        print("Baza olib tashlandi — endi oldingi yugurish bilan solishtiriladi")
+    else:
+        p = baseline.pinned(cfg.name)
+        print(f"Qadalgan baza: {p}" if p else "Qadalgan baza yo'q — oldingi yugurish bilan solishtiriladi")
     return 0
 
 
@@ -219,12 +266,25 @@ def build_parser():
     sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
     sp.add_argument("-q", "--quiet", action="store_true")
+    sp.add_argument("--baseline", help="shu yugurish bilan solishtirish (sukut: qadalgan baza yoki oldingi)")
     sp.set_defaults(fn=cmd_run)
 
     sp = with_cfg(sub.add_parser("report", help="yugurish xulosasi"))
     sp.add_argument("run", nargs="?", default="latest")
     sp.add_argument("--json", action="store_true")
+    sp.add_argument("--md", action="store_true", help="report.md ni chiqarish")
+    sp.add_argument("--rebuild", action="store_true", help="hisobotni results.json dan qayta yaratish")
     sp.set_defaults(fn=cmd_report)
+
+    sp = with_cfg(sub.add_parser("diff", help="ikki yugurishni solishtirish (sukut: oxirgi ikkitasi)"))
+    sp.add_argument("a", nargs="?")
+    sp.add_argument("b", nargs="?")
+    sp.set_defaults(fn=cmd_diff)
+
+    sp = with_cfg(sub.add_parser("baseline", help="regressiya bazasini qadash"))
+    sp.add_argument("action", choices=["show", "set", "clear"], nargs="?", default="show")
+    sp.add_argument("run", nargs="?", default="latest")
+    sp.set_defaults(fn=cmd_baseline)
 
     sp = with_cfg(sub.add_parser("runs", help="yugurishlar ro'yxati"))
     sp.set_defaults(fn=cmd_runs)

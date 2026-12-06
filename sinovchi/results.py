@@ -44,10 +44,14 @@ class Run:
     finished: str = ""
     duration: float = 0.0
     suites: list = field(default_factory=list)
+    regression: dict | None = None
+    gaps: list = field(default_factory=list)
 
     def summary(self) -> dict:
-        s = {"suites": len(self.suites), "cases": 0, "passed": 0, "failed": 0, "skipped": 0, "error": 0, "flaky": 0}
-        for su in self.suites:
+        """Regressiya suite'i hisobga olinmaydi — u boshqa suite'lardagi yiqilishlarni takrorlaydi."""
+        own = [su for su in self.suites if su.kind != "regression"]
+        s = {"suites": len(own), "cases": 0, "passed": 0, "failed": 0, "skipped": 0, "error": 0, "flaky": 0}
+        for su in own:
             for c in su.cases:
                 s["cases"] += 1
                 if c.status in s:
@@ -75,6 +79,8 @@ class Run:
             "started": self.started, "finished": self.finished, "duration": round(self.duration, 3),
             "status": self.status(), "summary": self.summary(),
             "suites": [_clean(asdict(s)) for s in self.suites],
+            **({"regression": self.regression} if self.regression is not None else {}),
+            "gaps": list(self.gaps),
         }
 
 

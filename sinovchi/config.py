@@ -50,6 +50,7 @@ class KindConf:
     requires: list = field(default_factory=list)
     fail_on: str = "error"
     options: dict = field(default_factory=dict)
+    rerun: bool = False
 
 
 @dataclass
@@ -147,7 +148,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
         if not isinstance(k, dict):
             raise ConfigError(f"{where}: jadval bo'lishi kerak")
         _check_keys(where, k, ("repo", "cmd", "reports", "parser", "timeout", "enabled", "env", "driver",
-                               "requires", "fail_on", "options"))
+                               "requires", "fail_on", "options", "rerun"))
         repo = k.get("repo")
         if repo not in repos:
             raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
@@ -185,6 +186,9 @@ def parse(data: dict, source: Path | None = None) -> Config:
                 _str_list(f"{where} options.{ok_}", ov)
             elif not isinstance(ov, str) or not ov:
                 raise ConfigError(f"{where}: options.{ok_} — matn")
+        rerun = k.get("rerun", False)
+        if not isinstance(rerun, bool):
+            raise ConfigError(f"{where}: rerun — true/false")
         if "select" in options and options["select"] not in SELECTS:
             raise ConfigError(f"{where}: options.select — {', '.join(SELECTS)}")
         env = k.get("env", {})
@@ -194,7 +198,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
         if not isinstance(enabled, bool):
             raise ConfigError(f"{where}: enabled — true/false")
         kinds[kid] = KindConf(kid, repo, cmd, reports, parser, _int(f"{where} timeout", k.get("timeout", 1800)),
-                              enabled, dict(env), driver, requires, fail_on, dict(options))
+                              enabled, dict(env), driver, requires, fail_on, dict(options), rerun)
 
     ret = data.get("retention") or {}
     _check_keys("[retention]", ret, ("keep_runs", "keep_reports"))
