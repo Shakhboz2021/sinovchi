@@ -85,7 +85,7 @@ class RunTest(TmpHome):
             "be.static": {"repo": "be", "cmd": [PY, FAKE, "--exit", "0"]},
             "mob.static": {"repo": "be", "cmd": [PY, FAKE, "--exit", "3"]},
         })
-        st = {s["kind"]: s["status"] for s in data["suites"]}
+        st = {s["kind"]: s["status"] for s in data["suites"] if s["kind"] != "regression"}
         self.assertEqual(st, {"be.static": "passed", "mob.static": "failed"})
 
     def test_passing_tests_but_nonzero_exit(self):
@@ -141,7 +141,7 @@ class RunTest(TmpHome):
         t0 = time.time()
         _, _, data = runner.run(cfg)
         self.assertLess(time.time() - t0, 1.9)
-        self.assertEqual([s["kind"] for s in data["suites"]], ["be.unit", "mob.unit"])
+        self.assertEqual([s["kind"] for s in data["suites"]], ["be.unit", "mob.unit", "regression"])
 
     def test_clean_keeps_newest(self):
         cfg = make_cfg(self.repo, {"be.static": {"repo": "be", "cmd": [PY, FAKE]}})

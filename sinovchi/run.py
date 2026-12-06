@@ -14,7 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import gitguard, junit, paths, results
+from . import baseline as baseline_mod
+from . import gitguard, junit, paths, report, results
 from .config import STATIC_PARSERS, Config, KindConf
 from .drivers import flutter, static
 from .redact import redact
@@ -136,35 +137,22 @@ def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
     return suite
 
 
-def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results.Suite:
-    if k.driver != "command":
-        return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {})
+def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="") -> results.Suite:
+    """Buyruqni bir marta bajarib, natijani o'qiydi (gitguard tekshiruvisiz)."""
     repo = cfg.repos[k.repo]
-    suite = results.Suite(kind=k.id, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
-    if "docker" in k.requires:
-        ok, why = docker_ok()
-        if not ok:
-            suite.status, suite.message = "error", f"{why} — integratsion testlar (Testcontainers) uchun kerak"
-            return suite
-    if not repo.path.is_dir():
-        suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
-        return suite
     test_dir = k.options.get("test_dir", "test")
-    if k.parser == "flutter":
-        select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.id, "all"))
-        files = flutter.select_files(repo.path, select, test_dir)
-        if not files:
-            suite.status = "not_applicable"
-            suite.message = f"{test_dir}/ da «{select}» turidagi test fayli yo'q"
-            return suite
-        k = replace(k, cmd=list(k.cmd) + files)
-        suite.cmd = redact(shlex.join(k.cmd if len(files) <= 5 else list(k.cmd[:-len(files)]) + [f"({len(files)} fayl)"]))
+    suite = results.Suite(kind=k.id, repo=k.repo, cmd="")
+    if files:
+        shown = files if len(files) <= 5 else [f"({len(files)} fayl)"]
+        suite.cmd = redact(shlex.join(list(k.cmd) + shown))
+        k = replace(k, cmd=list(k.cmd) + list(files))
+    else:
+        suite.cmd = redact(shlex.join(k.cmd))
     logs = run_dir / "logs"
     logs.mkdir(exist_ok=True)
-    log = logs / f"{k.id}.{k.repo}.log"
+    log = logs / f"{k.id}.{k.repo}{'.' + tag if tag else ''}.log"
     suite.log = str(log.relative_to(run_dir))
 
-    before = gitguard.snapshot(repo.path)
     t0 = time.time()
     code, err = _exec(k, repo.path, log)
     suite.duration = time.time() - t0
@@ -174,7 +162,7 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     cases, problems, findings, static_msg = [], [], [], ""
     if k.parser == "flutter":
         moved = flutter.collect_failures(repo.path, test_dir, set(before or {}), t0,
-                                         run_dir / "media" / f"{k.id}.{k.repo}")
+                                         run_dir / "media" / f"{k.id}.{k.repo}{'.' + tag if tag else ''}")
         cases = flutter.parse_machine(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         for c in cases:
             if c.status in ("failed", "error"):
@@ -187,7 +175,7 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
         if findings or code == 0:
             cases, static_msg = static.to_cases(findings, k.fail_on)
     elif k.parser != "exit":
-        dest = run_dir / "reports" / f"{k.id}.{k.repo}"
+        dest = run_dir / "reports" / f"{k.id}.{k.repo}{'.' + tag if tag else ''}"
         parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
             try:
@@ -229,6 +217,66 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
             suite.message = f"testlar o'tdi, lekin buyruq {code} kodi bilan tugadi (log: {suite.log})"
         if problems:
             suite.message = "; ".join(filter(None, [suite.message] + problems))
+    return suite
+
+
+def _key(c) -> tuple:
+    return (c.classname, c.name)
+
+
+def merge_rerun(first: results.Suite, second: results.Suite) -> results.Suite:
+    """Birinchi urinishda yiqilib, qayta urinishda o'tgan testlar — flaky."""
+    again = {_key(c): c for c in second.cases}
+    flaky = still = 0
+    for c in first.cases:
+        if c.status not in ("failed", "error"):
+            continue
+        c2 = again.get(_key(c))
+        if c2 is not None and c2.status == "passed":
+            c.message = f"1-urinishda yiqildi, qayta urinishda o'tdi: {c.message}"[:results.MSG_LIMIT]
+            c.status = "flaky"
+            flaky += 1
+        else:
+            still += 1
+    first.status = results.suite_status(first.cases)
+    first.message = "; ".join(filter(None, [first.message if still else "",
+                                            f"qayta urinish: flaky {flaky}, yana yiqildi {still} (log: {second.log})"]))
+    first.reports += second.reports
+    first.duration += second.duration
+    return first
+
+
+def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results.Suite:
+    if k.driver != "command":
+        return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {})
+    repo = cfg.repos[k.repo]
+    suite = results.Suite(kind=k.id, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
+    if "docker" in k.requires:
+        ok, why = docker_ok()
+        if not ok:
+            suite.status, suite.message = "error", f"{why} — integratsion testlar (Testcontainers) uchun kerak"
+            return suite
+    if not repo.path.is_dir():
+        suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
+        return suite
+    files = None
+    if k.parser == "flutter":
+        test_dir = k.options.get("test_dir", "test")
+        select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.id, "all"))
+        files = flutter.select_files(repo.path, select, test_dir)
+        if not files:
+            suite.status = "not_applicable"
+            suite.message = f"{test_dir}/ da «{select}» turidagi test fayli yo'q"
+            return suite
+
+    before = gitguard.snapshot(repo.path)
+    suite = _attempt(cfg, k, run_dir, before, files)
+    failed = [c for c in suite.cases if c.status in ("failed", "error")]
+    if k.rerun and failed and suite.exit_code is not None and k.parser in ("junit", "flutter"):
+        again_files = sorted({c.classname for c in failed if c.classname}) if k.parser == "flutter" else None
+        if k.parser != "flutter" or again_files:
+            second = _attempt(cfg, k, run_dir, before, again_files, tag="rerun")
+            suite = merge_rerun(suite, second)
 
     changes = gitguard.diff(before, gitguard.snapshot(repo.path))
     if changes:
@@ -253,7 +301,25 @@ def select(cfg: Config, kinds=None, repos=None) -> list:
     return out
 
 
-def run(cfg: Config, kinds=None, repos=None, progress=None) -> tuple:
+EXPECTED = {
+    "gradle": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
+    "maven": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
+    "flutter": ("mob.unit", "mob.widget", "mob.i18n", "mob.static"),
+}
+
+
+def gaps(cfg: Config) -> list:
+    """Repo stack'iga ko'ra kutilgan, lekin konfiguratsiyada yo'q (yoki o'chirilgan) MVP turlari."""
+    have = {k.id for k in cfg.kinds.values() if k.enabled}
+    want = []
+    for r in cfg.repos.values():
+        for kid in EXPECTED.get(r.stack, ()):
+            if kid not in have and kid not in want:
+                want.append(kid)
+    return want
+
+
+def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None) -> tuple:
     """(Run, run_dir, results dict)."""
     chosen = select(cfg, kinds, repos)
     rid, run_dir = new_run_dir(cfg.name)
@@ -282,9 +348,13 @@ def run(cfg: Config, kinds=None, repos=None, progress=None) -> tuple:
                 run.suites += suites
     order = {k.id: i for i, k in enumerate(chosen)}
     run.suites.sort(key=lambda s: (order.get(s.kind, 0), s.repo))
+    run.gaps = gaps(cfg) if not kinds and not repos else []
+    run.regression, reg_suite = baseline_mod.regression(cfg.name, run.to_dict(), baseline)
+    run.suites.append(reg_suite)
     run.duration = time.time() - t0
     run.finished = _now_iso()
     data = results.write(run, run_dir / "results.json")
+    report.write(data, run_dir)
     (paths.runs_dir(cfg.name) / "latest").write_text(rid + "\n", encoding="utf-8")
     return run, run_dir, data
 
@@ -311,6 +381,8 @@ def clean(project: str, keep: int, dry_run=False) -> list:
     """Eng yangi `keep` tadan tashqari yugurishlarni o'chiradi; o'chiriladiganlar ro'yxati."""
     runs = list_runs(project)
     old = runs[:-keep] if keep > 0 else runs
+    keep_id = baseline_mod.pinned(project)
+    old = [r for r in old if r != keep_id]  # qadalgan baza o'chirilmaydi
     if not dry_run:
         for r in old:
             shutil.rmtree(paths.runs_dir(project) / r, ignore_errors=True)

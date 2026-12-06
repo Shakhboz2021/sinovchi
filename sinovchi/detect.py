@@ -96,7 +96,7 @@ def detect(repo: Path) -> dict:
         kinds_found = {classify(p) for p in (repo / "test").rglob("*_test.dart")} if (repo / "test").is_dir() else set()
         for kid, sel in (("mob.unit", "unit"), ("mob.widget", "widget"), ("mob.golden", "golden")):
             if sel in kinds_found:
-                res["kinds"][kid] = {"cmd": ["flutter", "test", "--machine"], "parser": "flutter"}
+                res["kinds"][kid] = {"cmd": ["flutter", "test", "--machine"], "parser": "flutter", "rerun": True}
         res["kinds"]["mob.static"] = {"cmd": ["dart", "analyze", "--format=machine"], "parser": "dart-analyze"}
         if "bloc_test" in spec:
             res["notes"].append("bloc_test bor — bloc unit testlari")

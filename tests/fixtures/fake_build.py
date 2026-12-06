@@ -15,7 +15,16 @@ ap.add_argument("--log-pii", action="store_true")
 ap.add_argument("--touch")
 ap.add_argument("--sleep", type=float, default=0)
 ap.add_argument("--exit", type=int)
+ap.add_argument("--fail-once", help="holat fayli: birinchi chaqiruvda 1 ta test yiqiladi, keyingisida o'tadi")
 a = ap.parse_args()
+recovered = False
+if a.fail_once:
+    state = Path(a.fail_once)
+    if not state.exists():
+        state.write_text("1")
+        a.failed = max(a.failed, 1)
+    else:
+        recovered = True  # o'sha test (bad0) bu safar o'tadi
 
 if a.sleep:
     time.sleep(a.sleep)
@@ -27,6 +36,8 @@ print("BUILD ...")
 cases = []
 for i in range(a.passed):
     cases.append(f'<testcase classname="demo.CalcTest" name="ok{i}" time="0.01"/>')
+if recovered:
+    cases.append('<testcase classname="demo.CalcTest" name="bad0" time="0.02"/>')
 for i in range(a.failed):
     cases.append(f'<testcase classname="demo.CalcTest" name="bad{i}" time="0.02">'
                  f'<failure message="expected 2 but was 3">trace +998 90 000 00 00</failure></testcase>')
