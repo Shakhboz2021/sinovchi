@@ -112,6 +112,9 @@ class AdapterTest(TmpHome):
         self.assertEqual(set(st["title"]), {"uz-Latn", "ru", "en"})
         self.assertEqual([c["tone"] for c in st["cards"]][:2], ["bad", "bad"])
         self.assertEqual(len(st["table"]["columns"]), 5)
+        self.assertIsInstance(st["updated"], int)  # platforma shakli: unix soniya
+        tones = {c["tone"] for c in st["cards"]} | {x["tone"] for r in st["table"]["rows"] for x in r if isinstance(x, dict)}
+        self.assertLessEqual(tones, {"ok", "warn", "bad", "neutral"})
         href = st["links"][0]["href"]
         self.assertTrue(href.startswith("reports/") and href.endswith("/report.html"))
         rdir = self.plugin() / href.rsplit("/", 1)[0]

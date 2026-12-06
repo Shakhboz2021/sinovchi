@@ -49,7 +49,7 @@ T = {  # panel yorliqlari (uch tilda)
     "report": {"uz-Latn": "QA hisoboti", "ru": "Отчёт QA", "en": "QA report"},
     "json": {"uz-Latn": "results.json", "ru": "results.json", "en": "results.json"},
 }
-TONE = {"passed": "ok", "flaky": "warn", "failed": "bad", "error": "bad", "skipped": "muted", "not_applicable": "muted"}
+TONE = {"passed": "ok", "flaky": "warn", "failed": "bad", "error": "bad", "skipped": "neutral", "not_applicable": "neutral"}
 
 
 class AdapterError(Exception):
@@ -307,7 +307,7 @@ def status_doc(data: dict, report_href: str) -> dict:
     reg = data.get("regression") or {}
     newf = len(reg.get("new_failures") or [])
     rows = []
-    for su in data["suites"][:200]:
+    for su in data["suites"][:500]:
         n = len(su["cases"])
         p = sum(1 for c in su["cases"] if c["status"] in ("passed", "flaky"))
         rows.append([title(su["kind"]), su["repo"],
@@ -316,14 +316,14 @@ def status_doc(data: dict, report_href: str) -> dict:
     return {
         "schema": 1,
         "title": T["title"],
-        "updated": data.get("finished") or data["started"],
+        "updated": int(datetime.fromisoformat(data.get("finished") or data["started"]).timestamp()),
         "cards": [
             {"label": T["verdict"], "value": text.split(" — ")[0],
              "tone": {"yes": "ok", "conditional": "warn", "no": "bad"}[level]},
             {"label": T["tests"], "value": f"{ok}/{s['cases']}", "tone": "ok" if ok == s["cases"] else "bad"},
             {"label": T["security"], "value": str(sec), "tone": "bad" if sec else "ok"},
             {"label": T["regress"], "value": str(newf) if reg.get("baseline") else "—",
-             "tone": "bad" if newf else ("ok" if reg.get("baseline") else "muted")},
+             "tone": "bad" if newf else ("ok" if reg.get("baseline") else "neutral")},
         ],
         "table": {"columns": [T["kind"], T["repo"], T["result"], T["passed"], T["note"]], "rows": rows},
         "links": [{"label": T["report"], "href": report_href},
@@ -415,7 +415,8 @@ def cmd_status(args, ctx, out):
         out("Hali yugurish yo'q — `loyihachi qa run`")
         return 0
     doc = json.loads(p.read_text(encoding="utf-8"))
-    out(f"Yangilangan: {doc.get('updated')}")
+    upd = doc.get("updated")
+    out(f"Yangilangan: {datetime.fromtimestamp(upd).isoformat(timespec='seconds') if isinstance(upd, int) else upd}")
     for c in doc.get("cards", []):
         out(f"  {c['label'].get('uz-Latn')}: {c['value']}")
     for ln in doc.get("links", []):
