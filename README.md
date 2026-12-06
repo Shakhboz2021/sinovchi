@@ -49,6 +49,26 @@ allowed_hosts = ["localhost", "127.0.0.1", "::1"]
 ```
 Test turlari: `sinovchi kinds`.
 
+### Flutter
+```toml
+[kinds."mob.unit"]                 # mob.widget, mob.golden — xuddi shunday
+repo = "mobile"
+cmd = ["flutter", "test", "--machine"]
+parser = "flutter"                 # test fayllari turiga qarab ajratiladi: testWidgets → widget,
+                                   # matchesGoldenFile → golden, qolgani → unit (options.select bilan o'zgartiriladi)
+
+[kinds."mob.static"]
+repo = "mobile"
+cmd = ["dart", "analyze", "--format=machine"]
+parser = "dart-analyze"
+
+[kinds."mob.i18n"]
+repo = "mobile"
+driver = "i18n"                    # ARB kalitlari, bo'sh/tarjima qilinmagan qiymat, placeholder, kodda qattiq matn
+options = { allow_same = ["appName"], exclude = ["lib/dev/**"] }
+```
+Golden farq rasmlari (`test/failures/*.png`) repo'dan natija papkasiga ko'chiriladi va yiqilgan testga biriktiriladi.
+
 ### Statik tahlil
 `parser` — `checkstyle`, `spotbugs`, `pmd` yoki `sarif`; `fail_on = "error"` (sukut) yoki `"warning"`.
 Integratsion testlar Testcontainers ishlatsa: `requires = ["docker"]` — Docker ishlamasa natija «error» bo'ladi, «o'tdi» emas.

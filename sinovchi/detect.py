@@ -92,14 +92,19 @@ def detect(repo: Path) -> dict:
     elif pubspec.is_file() and re.search(r"(?m)^\s*flutter\s*:", _read(pubspec)):
         res["stack"] = "flutter"
         spec = _read(pubspec)
-        res["kinds"]["mob.unit"] = {"cmd": ["flutter", "test"], "reports": []}
-        res["kinds"]["mob.static"] = {"cmd": ["flutter", "analyze"], "reports": []}
+        from .drivers.flutter import classify
+        kinds_found = {classify(p) for p in (repo / "test").rglob("*_test.dart")} if (repo / "test").is_dir() else set()
+        for kid, sel in (("mob.unit", "unit"), ("mob.widget", "widget"), ("mob.golden", "golden")):
+            if sel in kinds_found:
+                res["kinds"][kid] = {"cmd": ["flutter", "test", "--machine"], "parser": "flutter"}
+        res["kinds"]["mob.static"] = {"cmd": ["dart", "analyze", "--format=machine"], "parser": "dart-analyze"}
         if "bloc_test" in spec:
             res["notes"].append("bloc_test bor — bloc unit testlari")
         has_arb = (repo / "lib").is_dir() and any((repo / "lib").glob("**/*.arb"))
         if (repo / "l10n.yaml").is_file() or has_arb:
-            res["notes"].append("ARB lokalizatsiya fayllari bor — ko'p tillilik tekshiruvi (C bosqichi)")
-        res["notes"].append("unit/widget ajratish va natijani test bo'yicha o'qish — C bosqichida; hozir chiqish kodi bo'yicha")
+            res["kinds"]["mob.i18n"] = {"driver": "i18n"}
+        if not kinds_found - {None}:
+            res["notes"].append("test/ da test fayli topilmadi")
     elif pw:
         res["stack"] = "web"
         res["kinds"]["web.e2e"] = {"cmd": ["npx", "playwright", "test", "--reporter=junit"],

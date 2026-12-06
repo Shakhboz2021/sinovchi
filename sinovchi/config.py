@@ -13,9 +13,12 @@ from .kinds import KINDS
 NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 STACKS = ("gradle", "maven", "flutter", "web", "other")
-PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif")
+PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter", "dart-analyze")
+LOG_PARSERS = ("flutter", "dart-analyze")  # natija logdan o'qiladi, reports kerak emas
 STATIC_PARSERS = ("checkstyle", "spotbugs", "pmd", "sarif")
-DRIVERS = ("command", "api", "security")
+DRIVERS = ("command", "api", "security", "i18n")
+OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
+SELECTS = ("unit", "widget", "golden", "all")
 REQUIRES = ("docker",)
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*")
 
@@ -46,6 +49,7 @@ class KindConf:
     driver: str = "command"
     requires: list = field(default_factory=list)
     fail_on: str = "error"
+    options: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -143,7 +147,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
         if not isinstance(k, dict):
             raise ConfigError(f"{where}: jadval bo'lishi kerak")
         _check_keys(where, k, ("repo", "cmd", "reports", "parser", "timeout", "enabled", "env", "driver",
-                               "requires", "fail_on"))
+                               "requires", "fail_on", "options"))
         repo = k.get("repo")
         if repo not in repos:
             raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
@@ -162,7 +166,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
         parser = k.get("parser", "junit" if reports else "exit")
         if parser not in PARSERS:
             raise ConfigError(f"{where}: parser — {', '.join(PARSERS)} dan biri")
-        if parser != "exit" and not reports and driver == "command":
+        if parser not in ("exit",) + LOG_PARSERS and not reports and driver == "command":
             raise ConfigError(f"{where}: parser = {parser} uchun reports kerak")
         requires = _str_list(f"{where} requires", k.get("requires", []))
         for r in requires:
@@ -171,6 +175,18 @@ def parse(data: dict, source: Path | None = None) -> Config:
         fail_on = k.get("fail_on", "error")
         if fail_on not in ("error", "warning"):
             raise ConfigError(f"{where}: fail_on — error yoki warning")
+        options = k.get("options", {})
+        if not isinstance(options, dict):
+            raise ConfigError(f"{where}: options — jadval")
+        for ok_, ov in options.items():
+            if ok_ not in OPTION_KEYS:
+                raise ConfigError(f"{where}: options.{ok_} — noma'lum (bor: {', '.join(OPTION_KEYS)})")
+            if OPTION_KEYS[ok_] is list:
+                _str_list(f"{where} options.{ok_}", ov)
+            elif not isinstance(ov, str) or not ov:
+                raise ConfigError(f"{where}: options.{ok_} — matn")
+        if "select" in options and options["select"] not in SELECTS:
+            raise ConfigError(f"{where}: options.select — {', '.join(SELECTS)}")
         env = k.get("env", {})
         if not isinstance(env, dict) or not all(isinstance(a, str) and isinstance(b, str) for a, b in env.items()):
             raise ConfigError(f"{where}: env — matn → matn jadvali")
@@ -178,7 +194,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
         if not isinstance(enabled, bool):
             raise ConfigError(f"{where}: enabled — true/false")
         kinds[kid] = KindConf(kid, repo, cmd, reports, parser, _int(f"{where} timeout", k.get("timeout", 1800)),
-                              enabled, dict(env), driver, requires, fail_on)
+                              enabled, dict(env), driver, requires, fail_on, dict(options))
 
     ret = data.get("retention") or {}
     _check_keys("[retention]", ret, ("keep_runs", "keep_reports"))

@@ -1,0 +1,44 @@
+{"protocolVersion":"0.1.1","runnerVersion":null,"pid":18165,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"/repo/test/greeting_widget_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading /repo/test/greeting_widget_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":1}
+{"suite":{"id":2,"platform":"vm","path":"/repo/test/greeting_golden_test.dart"},"type":"suite","time":4}
+{"test":{"id":3,"name":"loading /repo/test/greeting_golden_test.dart","suiteID":2,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":4}
+{"suite":{"id":4,"platform":"vm","path":"/repo/test/demo_pkg_test.dart"},"type":"suite","time":4}
+{"test":{"id":5,"name":"loading /repo/test/demo_pkg_test.dart","suiteID":4,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":4}
+{"suite":{"id":6,"platform":"vm","path":"/repo/test/math_test.dart"},"type":"suite","time":5}
+{"test":{"id":7,"name":"loading /repo/test/math_test.dart","suiteID":6,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":5}
+{"count":4,"time":5,"type":"allSuites"}
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+
+[{"event":"test.startedProcess","params":{"vmServiceUri":null}}]
+{"testID":1,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":5214}
+{"group":{"id":8,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":null,"column":null,"url":null},"type":"group","time":5215}
+{"test":{"id":9,"name":"shows title","suiteID":0,"groupIDs":[8],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":6,"root_column":3,"root_url":"file:///repo/test/greeting_widget_test.dart"},"type":"testStart","time":5216}
+{"testID":3,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":5217}
+{"group":{"id":10,"suiteID":2,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":null,"column":null,"url":null},"type":"group","time":5217}
+{"test":{"id":11,"name":"golden","suiteID":2,"groupIDs":[10],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":5,"root_column":3,"root_url":"file:///repo/test/greeting_golden_test.dart"},"type":"testStart","time":5217}
+{"testID":5,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":5219}
+{"group":{"id":12,"suiteID":4,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":null,"column":null,"url":null},"type":"group","time":5219}
+{"test":{"id":13,"name":"adds one to input values","suiteID":4,"groupIDs":[12],"metadata":{"skip":false,"skipReason":null},"line":6,"column":3,"url":"file:///repo/test/demo_pkg_test.dart"},"type":"testStart","time":5219}
+{"testID":13,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5238}
+{"testID":7,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":5277}
+{"group":{"id":14,"suiteID":6,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":null,"column":null,"url":null},"type":"group","time":5277}
+{"group":{"id":15,"suiteID":6,"parentID":14,"name":"math","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":4,"column":3,"url":"file:///repo/test/math_test.dart"},"type":"group","time":5277}
+{"test":{"id":16,"name":"math adds","suiteID":6,"groupIDs":[14,15],"metadata":{"skip":false,"skipReason":null},"line":5,"column":5,"url":"file:///repo/test/math_test.dart"},"type":"testStart","time":5277}
+{"testID":16,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5291}
+{"test":{"id":17,"name":"math fails","suiteID":6,"groupIDs":[14,15],"metadata":{"skip":false,"skipReason":null},"line":6,"column":5,"url":"file:///repo/test/math_test.dart"},"type":"testStart","time":5292}
+{"testID":17,"error":"Expected: <3>\n  Actual: <2>\n","stackTrace":"package:matcher                                     expect\npackage:flutter_test/src/widget_tester.dart 473:18  expect\ntest/math_test.dart 6:25                            main.<fn>.<fn>\n","isFailure":true,"type":"error","time":5309}
+{"testID":17,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":5309}
+{"test":{"id":18,"name":"math skipped","suiteID":6,"groupIDs":[14,15],"metadata":{"skip":true,"skipReason":"later"},"line":7,"column":5,"url":"file:///repo/test/math_test.dart"},"type":"testStart","time":5309}
+{"testID":18,"messageType":"skip","message":"Skip: later","type":"print","time":5310}
+{"testID":18,"result":"success","skipped":true,"hidden":false,"type":"testDone","time":5310}
+{"testID":9,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":5412}
+{"testID":11,"messageType":"print","message":"══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════\nThe following TestFailure was thrown running a test:\nExpected: one widget whose rasterized image matches golden image \"goldens/greeting.png\"\n  Actual: _TypeWidgetFinder:<Found 1 widget with type \"Greeting\": [\n            Greeting,\n          ]>\n   Which: Could not be compared against non-existent file: \"goldens/greeting.png\"\n\nWhen the exception was thrown, this was the stack:\n#0      fail (package:matcher/src/expect/expect.dart:187:31)\n#1      _expect.<anonymous closure> (package:matcher/src/expect/expect.dart:155:13)\n<asynchronous suspension>\n<asynchronous suspension>\n#8      expectLater.<anonymous closure> (package:flutter_test/src/widget_tester.dart:508:19)\n<asynchronous suspension>\n#9      main.<anonymous closure> (file:///repo/test/greeting_golden_test.dart:7:5)\n<asynchronous suspension>\n#10     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)\n<asynchronous suspension>\n#11     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)\n<asynchronous suspension>\n<asynchronous suspension>\n(elided 7 frames from dart:async and package:stack_trace)\n\nThe test description was:\n  golden\n════════════════════════════════════════════════════════════════════════════════════════════════════","type":"print","time":5592}
+{"testID":11,"error":"Test failed. See exception logs above.\nThe test description was: golden","stackTrace":"","isFailure":false,"type":"error","time":5595}
+{"testID":11,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":5598}
+{"success":false,"type":"done","time":5607}
