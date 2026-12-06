@@ -35,6 +35,20 @@ class Repo:
     name: str
     path: Path
     stack: str = "other"
+    origin: str = ""        # git URL yoki arxiv — Sinovçi o'zi klon qilgan/ochgan bo'lsa (`sinovchi fetch` yangilaydi)
+    origin_kind: str = ""   # "" (lokal papka) | git | archive
+    ref: str = ""           # git branch/tag
+
+
+@dataclass
+class TargetConf:
+    """Manba kodi bo'lmagan sinov obyekti: ilova, binary, Docker image (0036 B–D)."""
+    name: str
+    kind: str
+    location: str
+
+
+TARGET_KINDS = ("apk", "aab", "ipa", "ios-app", "binary", "image")
 
 
 @dataclass
@@ -97,6 +111,7 @@ class Config:
     api: ApiConf | None = None
     security: SecurityConf | None = None
     web: "WebConf | None" = None
+    targets: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -126,7 +141,7 @@ def _int(where, v, lo=1):
 
 
 def parse(data: dict, source: Path | None = None) -> Config:
-    _check_keys("ildiz", data, ("project", "repos", "kinds", "retention", "safety", "api", "security", "web"))
+    _check_keys("ildiz", data, ("project", "repos", "targets", "kinds", "retention", "safety", "api", "security", "web"))
     proj = data.get("project")
     if not isinstance(proj, dict):
         raise ConfigError("[project] bo'limi yo'q")
@@ -142,13 +157,37 @@ def parse(data: dict, source: Path | None = None) -> Config:
             raise ConfigError(f"{where}: nom faqat harf, raqam, '_' va '-'")
         if not isinstance(r, dict):
             raise ConfigError(f"{where}: jadval bo'lishi kerak")
-        _check_keys(where, r, ("path", "stack"))
+        _check_keys(where, r, ("path", "stack", "origin", "origin_kind", "ref"))
         if not isinstance(r.get("path"), str) or not r["path"]:
             raise ConfigError(f"{where}: path majburiy")
         stack = r.get("stack", "other")
         if stack not in STACKS:
             raise ConfigError(f"{where}: stack — {', '.join(STACKS)} dan biri")
-        repos[rname] = Repo(rname, Path(r["path"]).expanduser(), stack)
+        ok_kind = r.get("origin_kind", "")
+        if ok_kind not in ("", "git", "archive"):
+            raise ConfigError(f"{where}: origin_kind — git yoki archive")
+        for key in ("origin", "ref"):
+            if not isinstance(r.get(key, ""), str):
+                raise ConfigError(f"{where}: {key} — matn")
+        if ok_kind and not r.get("origin"):
+            raise ConfigError(f"{where}: origin_kind = {ok_kind} uchun origin kerak")
+        if re.search(r"://[^/@\s]*:[^/@\s]*@", r.get("origin", "")):
+            raise ConfigError(f"{where}: origin ichida login/parol — sir konfiguratsiyaga yozilmaydi")
+        repos[rname] = Repo(rname, Path(r["path"]).expanduser(), stack, r.get("origin", ""), ok_kind, r.get("ref", ""))
+
+    targets = {}
+    for tname, tc in (data.get("targets") or {}).items():
+        where = f"[targets.{tname}]"
+        if not REPO_RX.match(tname) or tname in repos:
+            raise ConfigError(f"{where}: nom harf, raqam, '_', '-' va [repos] dagidan farqli bo'lsin")
+        if not isinstance(tc, dict):
+            raise ConfigError(f"{where}: jadval bo'lishi kerak")
+        _check_keys(where, tc, ("kind", "location"))
+        if tc.get("kind") not in TARGET_KINDS:
+            raise ConfigError(f"{where}: kind — {', '.join(TARGET_KINDS)}")
+        if not isinstance(tc.get("location"), str) or not tc["location"]:
+            raise ConfigError(f"{where}: location majburiy")
+        targets[tname] = TargetConf(tname, tc["kind"], tc["location"])
 
     kinds = {}
     for kid, k in (data.get("kinds") or {}).items():
@@ -235,7 +274,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
     return Config(name, repos, kinds,
                   _int("[retention] keep_runs", ret.get("keep_runs", 50)),
                   _int("[retention] keep_reports", ret.get("keep_reports", 10)),
-                  hosts, source, api, sec, _parse_web(data["web"]) if "web" in data else None)
+                  hosts, source, api, sec, _parse_web(data["web"]) if "web" in data else None, targets)
 
 
 def _str_map(where, v):
@@ -398,7 +437,7 @@ def _v(v) -> str:
 def dumps(data: dict) -> str:
     out = []
     for section, body in data.items():
-        if section in ("repos", "kinds"):
+        if section in ("repos", "kinds", "targets"):
             for name, tbl in body.items():
                 key = name if REPO_RX.match(name) and "." not in name else _q(name)
                 out.append(f"[{section}.{key}]")
