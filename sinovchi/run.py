@@ -332,6 +332,11 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     run = results.Run(project=cfg.name, run_id=rid, started=_now_iso())
     t0 = time.time()
     first = list(extra(run_dir, progress)) if extra else []
+    from . import targets as tg
+    for rname in sorted({k.repo for k in chosen}):
+        err = tg.ensure(cfg.repos[rname], cfg.name)
+        if err and progress:
+            progress(f"⚠️ {rname}: manba olinmadi — {err}")
     groups = {}
     for k in chosen:
         groups.setdefault(k.repo, []).append(k)

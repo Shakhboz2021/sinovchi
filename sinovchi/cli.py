@@ -51,54 +51,119 @@ def cmd_detect(args):
     return 0
 
 
+def _kind_entries(d: dict, key: str, kinds: dict):
+    for kid, k in d["kinds"].items():
+        if kid in kinds:
+            continue  # bir tur — bitta repo (MVP); ikkinchisi qo'lda qo'shiladi
+        entry = {"repo": key}
+        if k.get("driver"):
+            entry["driver"] = k["driver"]
+        else:
+            entry["cmd"] = k["cmd"]
+            if k.get("reports"):
+                entry["reports"] = k["reports"]
+            entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
+        for opt in ("rerun", "requires", "env"):
+            if k.get(opt):
+                entry[opt] = k[opt]
+        if k.get("enabled") is False:
+            entry["enabled"] = False
+        kinds[kid] = entry
+
+
 def cmd_init(args):
-    repos = [Path(r).expanduser().resolve() for r in args.repos]
-    name = _slug(args.name or (repos[0].name if len(repos) == 1 else repos[0].parent.name))
+    from urllib.parse import urlsplit
+    from . import targets as tg
+    try:
+        items = [tg.classify(x, args.as_kind) for x in args.things]
+    except tg.TargetError as e:
+        return _err(str(e))
+    name = _slug(args.name or (items[0].name if len(items) == 1 else Path.cwd().name))
     target = Path(args.output).expanduser() if args.output else paths.project_config(name)
     if target.exists() and not args.force:
         return _err(f"{target} allaqachon bor (--force bilan qayta yoziladi)")
-    for r in repos:
-        if target.resolve().is_relative_to(r):
+    for it in items:
+        if it.kind == "source" and target.resolve().is_relative_to(Path(it.location)):
             return _err("konfiguratsiya tekshiriladigan repo ichiga yozilmaydi — boshqa --output tanlang")
-    data = {"project": {"name": name}, "repos": {}, "kinds": {}}
+    data = {"project": {"name": name}, "repos": {}, "targets": {}, "kinds": {}}
+    hosts = list(config.DEFAULT_HOSTS)
     used = set()
-    for r in repos:
-        d = detect.detect(r)
-        key = re.sub(r"[^A-Za-z0-9_-]+", "-", r.name)[:40] or "repo"
-        while key in used:
-            key += "-2"
-        used.add(key)
-        data["repos"][key] = {"path": str(r), "stack": d["stack"]}
-        for kid, k in d["kinds"].items():
-            if kid in data["kinds"]:
-                continue  # bir tur — bitta repo (MVP); ikkinchisi qo'lda qo'shiladi
-            entry = {"repo": key}
-            if k.get("driver"):
-                entry["driver"] = k["driver"]
+
+    def key_for(n):
+        k = re.sub(r"[^A-Za-z0-9_-]+", "-", n)[:40] or "obyekt"
+        while k in used:
+            k += "-2"
+        used.add(k)
+        return k
+
+    for it in items:
+        print(f"· {it.location} → {it.kind} ({it.detail})")
+        if it.kind in tg.SOURCE_LIKE:
+            try:
+                path = tg.materialize(it, name, args.ref)
+            except (tg.TargetError, OSError) as e:
+                return _err(f"{it.location}: {e}")
+            if it.kind != "source":
+                print(f"  ochildi: {path}")
+            d = detect.detect(path)
+            key = key_for(it.name)
+            repo = {"path": str(path), "stack": d["stack"]}
+            if it.kind != "source":
+                repo.update({"origin": it.location, "origin_kind": it.kind})
+                if args.ref and it.kind == "git":
+                    repo["ref"] = args.ref
+            data["repos"][key] = repo
+            _kind_entries(d, key, data["kinds"])
+            for n in d["notes"]:
+                print(f"  · {n}")
+        elif it.kind in ("web", "api"):
+            u = urlsplit(it.location)
+            if u.hostname and u.hostname not in hosts:
+                hosts.append(u.hostname)
+                print(f"  allowed_hosts ga qo'shildi: {u.hostname} — faqat dev/test stend bo'lsin")
+            if it.kind == "web":
+                data["web"] = {"base_url": it.location.rstrip("/")}
+                print("  web ssenariylari: sinovchi scenario init --type web")
             else:
-                entry["cmd"] = k["cmd"]
-                if k.get("reports"):
-                    entry["reports"] = k["reports"]
-                entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
-            if k.get("rerun"):
-                entry["rerun"] = True
-            if k.get("requires"):
-                entry["requires"] = k["requires"]
-            if k.get("env"):
-                entry["env"] = k["env"]
-            if k.get("enabled") is False:
-                entry["enabled"] = False
-            data["kinds"][kid] = entry
-        for n in d["notes"]:
-            print(f"· {r.name}: {n}")
+                data["api"] = {"base_url": f"{u.scheme}://{u.netloc}", "spec": it.location}
+                print('  contract/xavfsizlik: [kinds."be.api"] driver = "api" (repo bilan); ssenariylar: scenario init')
+        else:
+            data["targets"][key_for(it.name)] = {"kind": it.kind, "location": it.location}
+            print(f"  tekshiruvlari 0036 {tg.LATER[it.kind]} bosqichida keladi (hozircha ro'yxatga olindi)")
+    for sect in ("repos", "targets"):
+        if not data[sect]:
+            del data[sect]
     data["retention"] = {"keep_runs": 50, "keep_reports": 10}
-    data["safety"] = {"allowed_hosts": list(config.DEFAULT_HOSTS)}
+    data["safety"] = {"allowed_hosts": hosts}
     text = "# sinovchi konfiguratsiyasi — sinovchi init yaratdi, qo'lda tahrirlash mumkin\n" + config.dumps(data)
     config.parse(tomllib.loads(text))  # o'zimiz yozganini tekshiramiz
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     print(f"Yozildi: {target}")
     print(f"Turlar: {', '.join(data['kinds']) or 'yo‘q'}")
+    return 0
+
+
+def cmd_fetch(args):
+    """git/arxivdan olingan manbalarni yangilash."""
+    from . import targets as tg
+    cfg = _cfg(args)
+    n = 0
+    for r in cfg.repos.values():
+        if not r.origin_kind:
+            continue
+        t = tg.Target(r.origin_kind, r.origin, r.path.name)
+        try:
+            if r.origin_kind == "git":
+                tg.clone(r.origin, r.path, r.ref or None)
+            else:
+                tg.unpack(Path(r.origin).expanduser(), r.path)
+        except (tg.TargetError, OSError) as e:
+            return _err(f"{r.name}: {e}")
+        print(f"{r.name}: yangilandi ← {t.location}")
+        n += 1
+    if not n:
+        print("Yangilanadigan manba yo'q (faqat git/arxivdan olinganlar)")
     return 0
 
 
@@ -328,12 +393,17 @@ def build_parser():
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_detect)
 
-    sp = sub.add_parser("init", help="konfiguratsiya qoralamasi (repo'ga yozilmaydi)")
-    sp.add_argument("repos", nargs="+")
+    sp = sub.add_parser("init", help="konfiguratsiya: papka, git URL, arxiv, apk/aab/ipa/app, binary, web/API URL, docker://image")
+    sp.add_argument("things", nargs="+", metavar="OBYEKT")
+    sp.add_argument("--as", dest="as_kind", help="turini aniq ko'rsatish: source, git, archive, apk, aab, ipa, ios-app, binary, web, api, image")
+    sp.add_argument("--ref", help="git branch yoki tag")
     sp.add_argument("--name", help="loyiha nomi")
     sp.add_argument("--output", help="fayl yo'li (sukut: ~/.config/sinovchi/projects/<nom>.toml)")
     sp.add_argument("--force", action="store_true")
     sp.set_defaults(fn=cmd_init)
+
+    sp = with_cfg(sub.add_parser("fetch", help="git/arxivdan olingan manbalarni yangilash"))
+    sp.set_defaults(fn=cmd_fetch)
 
     sp = with_cfg(sub.add_parser("check", help="konfiguratsiyani tekshirish"))
     sp.set_defaults(fn=cmd_check)

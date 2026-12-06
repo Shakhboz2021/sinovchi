@@ -148,6 +148,26 @@ body = '{"username": "probe", "password": "wrong"}'
 ```
 Har qanday 5xx — yiqilish. OpenAPI'da `security` umuman e'lon qilinmagan bo'lsa, `public` dan tashqari hamma operatsiya himoyalangan deb olinadi.
 
+## Istalgan sinov obyekti
+
+`sinovchi init` ga papka emas, istalgan narsani berish mumkin — turini o'zi aniqlaydi (noaniq bo'lsa `--as <tur>`):
+
+```
+sinovchi init ~/Dev/shop/backend                      # papka (manba kodi)
+sinovchi init https://github.com/acme/shop [--ref main] # git — Sinovçi papkasiga sayoz klon
+sinovchi init ~/Downloads/shop-src.zip                # arxiv (.zip, .tar.gz) — xavfsiz ochiladi
+sinovchi init https://staging.acme.uz                 # web → [web] base_url (web ssenariylari)
+sinovchi init http://localhost:8080/v3/api-docs       # API → [api] base_url + spec
+sinovchi init app-release.apk app.aab App.ipa Demo.app ./tool docker://acme/shop:1.2
+sinovchi fetch -p shop                                # git/arxiv manbalarini yangilash
+```
+
+Git klon va ochilgan arxivlar `~/.local/share/sinovchi/sources/<loyiha>/` da turadi; manba joyiga hech narsa yozilmaydi,
+klon o'chib ketsa `run` uni qayta oladi. Manzilda login/parol bo'lsa rad etiladi (git'ning o'z sozlamasi ishlatiladi).
+Web/API host'i `allowed_hosts` ga qo'shiladi — faqat dev/test stend bering.
+Ilova (`apk`, `aab`, `ipa`, `ios-app`), binary va Docker image `[targets]` ga yoziladi; ularning tekshiruvlari
+(ilova auditi, emulator/simulator, CLI ssenariylari) keyingi bosqichlarda.
+
 ## Qabul ssenariylari (`verify`)
 
 Vazifa spec'idagi har qabul mezoni (`- [ ] **AC1** — …` yoki `- **AC1** …`) uchun TOML ssenariy yoziladi —
