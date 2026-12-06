@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sinovchi"
+version = "0.1.0"
+description = "QA vositasi: test to'plamlarini yuritadi va natijani yagona formatga keltiradi"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+sinovchi = "sinovchi.cli:main"
+
+[tool.setuptools]
+packages = ["sinovchi"]
+
+[tool.setuptools.package-data]
+sinovchi = ["schema/*.json"]

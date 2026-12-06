@@ -1,0 +1,241 @@
+"""sinovchi — buyruq qatori."""
+import argparse
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+from . import __version__, config, detect, paths, results
+from . import run as runner
+from .kinds import KINDS, title
+
+ICON = {"passed": "✅", "failed": "❌", "error": "⚠️", "skipped": "⏭", "flaky": "🔁", "not_applicable": "—"}
+
+
+def _err(msg) -> int:
+    print(f"sinovchi: {msg}", file=sys.stderr)
+    return 2
+
+
+def _cfg(args):
+    return config.resolve(getattr(args, "config", None), getattr(args, "project", None))
+
+
+def _slug(s: str) -> str:
+    s = re.sub(r"[^a-z0-9-]+", "-", s.lower()).strip("-")
+    return (s or "loyiha")[:40]
+
+
+def cmd_kinds(args):
+    for k, v in KINDS.items():
+        print(f"{k:16} {v['title']}")
+    return 0
+
+
+def cmd_detect(args):
+    out = [detect.detect(Path(r)) for r in args.repos]
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    for d in out:
+        print(f"{d['path']}  [{d['stack']}]")
+        for kid, k in d["kinds"].items():
+            off = "" if k.get("enabled", True) else "  (o'chirilgan)"
+            print(f"  {kid:16} {' '.join(k['cmd'])}{off}")
+        for n in d["notes"]:
+            print(f"  · {n}")
+    return 0
+
+
+def cmd_init(args):
+    repos = [Path(r).expanduser().resolve() for r in args.repos]
+    name = _slug(args.name or (repos[0].name if len(repos) == 1 else repos[0].parent.name))
+    target = Path(args.output).expanduser() if args.output else paths.project_config(name)
+    if target.exists() and not args.force:
+        return _err(f"{target} allaqachon bor (--force bilan qayta yoziladi)")
+    for r in repos:
+        if target.resolve().is_relative_to(r):
+            return _err("konfiguratsiya tekshiriladigan repo ichiga yozilmaydi — boshqa --output tanlang")
+    data = {"project": {"name": name}, "repos": {}, "kinds": {}}
+    used = set()
+    for r in repos:
+        d = detect.detect(r)
+        key = re.sub(r"[^A-Za-z0-9_-]+", "-", r.name)[:40] or "repo"
+        while key in used:
+            key += "-2"
+        used.add(key)
+        data["repos"][key] = {"path": str(r), "stack": d["stack"]}
+        for kid, k in d["kinds"].items():
+            if kid in data["kinds"]:
+                continue  # bir tur — bitta repo (MVP); ikkinchisi qo'lda qo'shiladi
+            entry = {"repo": key, "cmd": k["cmd"]}
+            if k.get("reports"):
+                entry["reports"] = k["reports"]
+            else:
+                entry["parser"] = "exit"
+            if k.get("env"):
+                entry["env"] = k["env"]
+            if k.get("enabled") is False:
+                entry["enabled"] = False
+            data["kinds"][kid] = entry
+        for n in d["notes"]:
+            print(f"· {r.name}: {n}")
+    data["retention"] = {"keep_runs": 50, "keep_reports": 10}
+    data["safety"] = {"allowed_hosts": list(config.DEFAULT_HOSTS)}
+    text = "# sinovchi konfiguratsiyasi — sinovchi init yaratdi, qo'lda tahrirlash mumkin\n" + config.dumps(data)
+    config.parse(tomllib.loads(text))  # o'zimiz yozganini tekshiramiz
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    print(f"Yozildi: {target}")
+    print(f"Turlar: {', '.join(data['kinds']) or 'yo‘q'}")
+    return 0
+
+
+def cmd_check(args):
+    cfg = _cfg(args)
+    print(f"{cfg.source}: to'g'ri — loyiha '{cfg.name}', repo: {len(cfg.repos)}, tur: {len(cfg.kinds)}")
+    for r in cfg.repos.values():
+        if not r.path.is_dir():
+            print(f"  ⚠️ {r.name}: papka yo'q — {r.path}")
+    return 0
+
+
+def _summary_lines(data: dict) -> list:
+    s = data["summary"]
+    lines = [f"{data['project']} · {data['run_id']} · {ICON.get(data['status'], '')} {data['status']} · "
+             f"{data['duration']:.1f} s",
+             f"testlar: {s['cases']} | ✅ {s['passed']} | ❌ {s['failed']} | ⚠️ {s['error']} | "
+             f"⏭ {s['skipped']} | 🔁 {s['flaky']}", ""]
+    for su in data["suites"]:
+        n = len(su["cases"])
+        ok = sum(1 for c in su["cases"] if c["status"] in ("passed", "flaky"))
+        lines.append(f"{ICON.get(su['status'], '')} {title(su['kind']):28} {su['repo']:14} {ok}/{n}"
+                     + (f"  — {su['message']}" if su.get("message") else ""))
+        bad = [c for c in su["cases"] if c["status"] in ("failed", "error")]
+        for c in bad[:10]:
+            first = (c.get("message") or "").splitlines()[0][:160] if c.get("message") else ""
+            lines.append(f"     ❌ {c.get('classname', '')}.{c['name']}".replace(" .", " ") + (f": {first}" if first else ""))
+        if len(bad) > 10:
+            lines.append(f"     … yana {len(bad) - 10} ta")
+    return lines
+
+
+def cmd_run(args):
+    cfg = _cfg(args)
+    for k in args.kind or []:
+        if k not in cfg.kinds:
+            return _err(f"'{k}' turi konfiguratsiyada yo'q")
+    for r in args.repo or []:
+        if r not in cfg.repos:
+            return _err(f"'{r}' repo konfiguratsiyada yo'q")
+    if not runner.select(cfg, args.kind, args.repo):
+        return _err("bajariladigan tur yo'q (konfiguratsiyada [kinds] bo'sh yoki hammasi o'chirilgan)")
+    prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
+    run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog)
+    if args.json:
+        print(json.dumps({"run_dir": str(run_dir), **data}, ensure_ascii=False, indent=2))
+    else:
+        print()
+        print("\n".join(_summary_lines(data)))
+        print(f"\nNatija: {run_dir}")
+    removed = runner.clean(cfg.name, cfg.keep_runs)
+    if removed and not args.json:
+        print(f"Eski yugurishlar o'chirildi: {len(removed)} ta (keep_runs = {cfg.keep_runs})")
+    return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
+
+
+def cmd_report(args):
+    cfg = _cfg(args)
+    d = runner.find_run(cfg.name, args.run)
+    data = results.read(d / "results.json")
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(_summary_lines(data)))
+        print(f"\nPapka: {d}")
+    return 0
+
+
+def cmd_runs(args):
+    cfg = _cfg(args)
+    for r in runner.list_runs(cfg.name):
+        try:
+            data = results.read(paths.runs_dir(cfg.name) / r / "results.json")
+            print(f"{r}  {ICON.get(data['status'], '')} {data['status']:8} {data['summary']['cases']} test")
+        except (OSError, ValueError, KeyError):
+            print(f"{r}  (o'qilmadi)")
+    return 0
+
+
+def cmd_clean(args):
+    cfg = _cfg(args)
+    keep = args.keep if args.keep is not None else cfg.keep_runs
+    old = runner.clean(cfg.name, keep, dry_run=args.dry_run)
+    verb = "o'chiriladi" if args.dry_run else "o'chirildi"
+    print(f"{len(old)} ta yugurish {verb} (qoladi: {keep})")
+    for r in old:
+        print(f"  {r}")
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="sinovchi", description="QA vositasi: test to'plamlarini yuritadi va natijani yig'adi.")
+    p.add_argument("--version", action="version", version=f"sinovchi {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def with_cfg(sp):
+        sp.add_argument("-c", "--config", help="konfiguratsiya fayli")
+        sp.add_argument("-p", "--project", help="loyiha nomi (~/.config/sinovchi/projects/<nom>.toml)")
+        return sp
+
+    sp = sub.add_parser("kinds", help="test turlari ro'yxati")
+    sp.set_defaults(fn=cmd_kinds)
+
+    sp = sub.add_parser("detect", help="repo'dan test turlarini aniqlash (faqat o'qiydi)")
+    sp.add_argument("repos", nargs="+")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_detect)
+
+    sp = sub.add_parser("init", help="konfiguratsiya qoralamasi (repo'ga yozilmaydi)")
+    sp.add_argument("repos", nargs="+")
+    sp.add_argument("--name", help="loyiha nomi")
+    sp.add_argument("--output", help="fayl yo'li (sukut: ~/.config/sinovchi/projects/<nom>.toml)")
+    sp.add_argument("--force", action="store_true")
+    sp.set_defaults(fn=cmd_init)
+
+    sp = with_cfg(sub.add_parser("check", help="konfiguratsiyani tekshirish"))
+    sp.set_defaults(fn=cmd_check)
+
+    sp = with_cfg(sub.add_parser("run", help="testlarni yuritish"))
+    sp.add_argument("-k", "--kind", action="append", help="faqat shu tur (bir necha marta)")
+    sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
+    sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
+    sp.add_argument("-q", "--quiet", action="store_true")
+    sp.set_defaults(fn=cmd_run)
+
+    sp = with_cfg(sub.add_parser("report", help="yugurish xulosasi"))
+    sp.add_argument("run", nargs="?", default="latest")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_report)
+
+    sp = with_cfg(sub.add_parser("runs", help="yugurishlar ro'yxati"))
+    sp.set_defaults(fn=cmd_runs)
+
+    sp = with_cfg(sub.add_parser("clean", help="eski yugurishlarni o'chirish"))
+    sp.add_argument("--keep", type=int)
+    sp.add_argument("--dry-run", action="store_true")
+    sp.set_defaults(fn=cmd_clean)
+    return p
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.fn(args)
+    except config.ConfigError as e:
+        return _err(str(e))
+    except FileNotFoundError as e:
+        return _err(str(e))
+    except KeyboardInterrupt:
+        return 130

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sinovchi yugurish natijasi",
+  "type": "object",
+  "required": ["schema", "tool", "version", "project", "run_id", "started", "finished", "duration", "status", "summary", "suites"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": 1},
+    "tool": {"const": "sinovchi"},
+    "version": {"type": "string"},
+    "project": {"type": "string", "minLength": 1},
+    "run_id": {"type": "string", "pattern": "^[0-9]{8}-[0-9]{6}(-[0-9]+)?$"},
+    "started": {"type": "string"},
+    "finished": {"type": "string"},
+    "duration": {"type": "number", "minimum": 0},
+    "status": {"$ref": "#/$defs/status"},
+    "summary": {"$ref": "#/$defs/summary"},
+    "suites": {"type": "array", "items": {"$ref": "#/$defs/suite"}}
+  },
+  "$defs": {
+    "status": {"enum": ["passed", "failed", "skipped", "error", "flaky", "not_applicable"]},
+    "summary": {
+      "type": "object",
+      "required": ["suites", "cases", "passed", "failed", "skipped", "error", "flaky"],
+      "additionalProperties": false,
+      "properties": {
+        "suites": {"type": "integer", "minimum": 0},
+        "cases": {"type": "integer", "minimum": 0},
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0},
+        "error": {"type": "integer", "minimum": 0},
+        "flaky": {"type": "integer", "minimum": 0}
+      }
+    },
+    "suite": {
+      "type": "object",
+      "required": ["kind", "repo", "cmd", "status", "duration", "cases"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"type": "string", "minLength": 1},
+        "repo": {"type": "string", "minLength": 1},
+        "cmd": {"type": "string"},
+        "status": {"$ref": "#/$defs/status"},
+        "exit_code": {"type": ["integer", "null"]},
+        "duration": {"type": "number", "minimum": 0},
+        "message": {"type": "string"},
+        "log": {"type": "string"},
+        "reports": {"type": "array", "items": {"type": "string"}},
+        "repo_changes": {"type": "array", "items": {"type": "string"}},
+        "cases": {"type": "array", "items": {"$ref": "#/$defs/case"}}
+      }
+    },
+    "case": {
+      "type": "object",
+      "required": ["name", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "classname": {"type": "string"},
+        "status": {"$ref": "#/$defs/status"},
+        "duration": {"type": "number", "minimum": 0},
+        "message": {"type": "string"},
+        "media": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

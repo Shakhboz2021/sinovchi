@@ -1,0 +1,120 @@
+"""Yagona natija modeli: Run → Suite (tur, repo) → Case. results.json shu modeldan yoziladi."""
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import __version__
+from .jsonschema_lite import validate
+
+SCHEMA_PATH = Path(__file__).parent / "schema" / "results.schema.json"
+STATUSES = ("passed", "failed", "skipped", "error", "flaky", "not_applicable")
+MSG_LIMIT = 2000
+
+
+@dataclass
+class Case:
+    name: str
+    status: str
+    classname: str = ""
+    duration: float = 0.0
+    message: str = ""
+    media: list = field(default_factory=list)
+
+
+@dataclass
+class Suite:
+    kind: str
+    repo: str
+    cmd: str
+    status: str = "error"
+    exit_code: int | None = None
+    duration: float = 0.0
+    message: str = ""
+    log: str = ""
+    reports: list = field(default_factory=list)
+    repo_changes: list = field(default_factory=list)
+    cases: list = field(default_factory=list)
+
+
+@dataclass
+class Run:
+    project: str
+    run_id: str
+    started: str
+    finished: str = ""
+    duration: float = 0.0
+    suites: list = field(default_factory=list)
+
+    def summary(self) -> dict:
+        s = {"suites": len(self.suites), "cases": 0, "passed": 0, "failed": 0, "skipped": 0, "error": 0, "flaky": 0}
+        for su in self.suites:
+            for c in su.cases:
+                s["cases"] += 1
+                if c.status in s:
+                    s[c.status] += 1
+        return s
+
+    def status(self) -> str:
+        sts = [s.status for s in self.suites]
+        if not sts:
+            return "not_applicable"
+        if "failed" in sts:
+            return "failed"
+        if "error" in sts:
+            return "error"
+        if "flaky" in sts:
+            return "flaky"
+        if all(s in ("skipped", "not_applicable") for s in sts):
+            return "skipped"
+        return "passed"
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": 1, "tool": "sinovchi", "version": __version__,
+            "project": self.project, "run_id": self.run_id,
+            "started": self.started, "finished": self.finished, "duration": round(self.duration, 3),
+            "status": self.status(), "summary": self.summary(),
+            "suites": [_clean(asdict(s)) for s in self.suites],
+        }
+
+
+def _clean(d: dict) -> dict:
+    d["duration"] = round(d.get("duration", 0.0), 3)
+    for c in d.get("cases", []):
+        c["duration"] = round(c.get("duration", 0.0), 3)
+    return d
+
+
+def suite_status(cases: list) -> str:
+    """Case'lar holatidan suite holati."""
+    sts = {c.status for c in cases}
+    if not cases:
+        return "error"
+    if "error" in sts or "failed" in sts:
+        return "failed"
+    if sts <= {"skipped", "not_applicable"}:
+        return "skipped"
+    if "flaky" in sts:
+        return "flaky"
+    return "passed"
+
+
+def schema() -> dict:
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def check(data: dict) -> list:
+    return validate(data, schema())
+
+
+def write(run: Run, path: Path) -> dict:
+    data = run.to_dict()
+    errs = check(data)
+    if errs:
+        raise ValueError("results.json sxemaga mos emas: " + "; ".join(errs[:5]))
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return data
+
+
+def read(path: Path) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
