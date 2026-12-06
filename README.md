@@ -49,6 +49,54 @@ allowed_hosts = ["localhost", "127.0.0.1", "::1"]
 ```
 Test turlari: `sinovchi kinds`.
 
+### Statik tahlil
+`parser` — `checkstyle`, `spotbugs`, `pmd` yoki `sarif`; `fail_on = "error"` (sukut) yoki `"warning"`.
+Integratsion testlar Testcontainers ishlatsa: `requires = ["docker"]` — Docker ishlamasa natija «error» bo'ladi, «o'tdi» emas.
+
+### API va xavfsizlik (ichki drayverlar)
+Ishlab turgan servisga (faqat `allowed_hosts` dagi host'ga) OpenAPI asosida so'rovlar yuboriladi.
+Tokenlar konfiguratsiyaga yozilmaydi — faqat muhit o'zgaruvchisi nomi.
+```toml
+[kinds."be.api"]
+repo = "backend"
+driver = "api"            # har operatsiya: status hujjatlanganmi, javob sxemaga mosmi
+
+[kinds."be.security"]
+repo = "backend"
+driver = "security"       # 401, 403 (rol matritsasi), IDOR, 400, rate limit
+
+[api]
+spec = "http://localhost:8080/v3/api-docs"   # yoki JSON fayl yo'li
+base_url = "http://localhost:8080"
+user = "alice"            # contract va 400 tekshiruvlari shu foydalanuvchi nomidan
+allow_writes = false      # POST/PUT/PATCH/DELETE faqat true bo'lsa
+[api.params]
+applicationId = "test-1"  # yo'l parametrlari uchun mavjud test qiymatlari
+
+[security]
+public = ["GET /actuator/health", "POST /auth/login"]
+[security.users.alice]
+role = "user"
+token_env = "QA_TOKEN_ALICE"
+[security.users.bob]
+role = "user"
+token_env = "QA_TOKEN_BOB"
+[security.users.admin]
+role = "admin"
+token_env = "QA_TOKEN_ADMIN"
+[security.matrix]
+"* /api/admin/**" = ["admin"]
+[[security.ownership]]              # IDOR: bob alice'ning obyektini ocha olmasligi kerak
+op = "GET /api/applications/{applicationId}"
+owner = "alice"
+params = { applicationId = "test-1" }
+[[security.rate_limit]]
+op = "POST /auth/login"
+limit = 10
+body = '{"username": "probe", "password": "wrong"}'
+```
+Har qanday 5xx — yiqilish. OpenAPI'da `security` umuman e'lon qilinmagan bo'lsa, `public` dan tashqari hamma operatsiya himoyalangan deb olinadi.
+
 ## Ishlab chiqish
 ```bash
 python3 -m unittest discover -s tests -q

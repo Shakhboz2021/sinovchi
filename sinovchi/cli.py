@@ -72,8 +72,12 @@ def cmd_init(args):
             entry = {"repo": key, "cmd": k["cmd"]}
             if k.get("reports"):
                 entry["reports"] = k["reports"]
+                if k.get("parser"):
+                    entry["parser"] = k["parser"]
             else:
                 entry["parser"] = "exit"
+            if k.get("requires"):
+                entry["requires"] = k["requires"]
             if k.get("env"):
                 entry["env"] = k["env"]
             if k.get("enabled") is False:

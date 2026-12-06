@@ -8,7 +8,7 @@ import re
 MASK = "‹yashirildi:{}›"
 
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}")
-_BEARER = re.compile(r"(?i)\b(bearer|token|authorization)(\s*[:=]?\s*)(?!‹)([A-Za-z0-9._~+/=-]{12,})")
+_BEARER = re.compile(r"(?i)\b(bearer|token|authorization)(\s*[:=]\s*|\s+)(?!‹)([A-Za-z0-9._~+/=-]{12,})")
 _SECRET_KV = re.compile(r"(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?key)(\s*[:=]\s*)(?!‹)(\S{4,})")
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE = re.compile(r"(?<![\d+])(?:\+?998)[\s-]?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)")
@@ -32,7 +32,7 @@ def luhn_ok(digits: str) -> bool:
 
 def _card(m):
     digits = re.sub(r"\D", "", m.group(0))
-    if 13 <= len(digits) <= 19 and luhn_ok(digits):
+    if 13 <= len(digits) <= 19 and len(set(digits)) > 1 and luhn_ok(digits):
         return MASK.format("karta")
     return m.group(0)
 

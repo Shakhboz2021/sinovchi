@@ -26,8 +26,9 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(redact.redact("id 1234 5678 9012 3456"), "id 1234 5678 9012 3456")
 
     def test_plain_text_untouched(self):
-        s = "BUILD SUCCESSFUL in 12s; 42 tests completed, 2026-12-06"
-        self.assertEqual(redact.redact(s), s)
+        for s in ("BUILD SUCCESSFUL in 12s; 42 tests completed, 2026-12-06",
+                  "401 (tokensiz/yaroqsiz token)", "uuid 00000000-0000-0000-0000-000000000000"):
+            self.assertEqual(redact.redact(s), s)
 
     def test_findings(self):
         # sintetik: ochiq test karta raqami

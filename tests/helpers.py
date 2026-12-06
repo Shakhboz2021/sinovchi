@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 FAKE = str(FIXTURES / "fake_build.py")
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(FIXTURES))
 
 
 def git_repo(path: Path, ignore=("build/",)) -> Path:

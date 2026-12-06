@@ -53,10 +53,16 @@ def detect(repo: Path) -> dict:
         if re.search(r"\bintegrationTest\b", text):
             res["kinds"]["be.integration"] = {"cmd": gw + ["integrationTest"],
                                               "reports": ["**/build/test-results/integrationTest/*.xml"]}
-        static = [t for t, rx in (("checkstyleMain", r"\bcheckstyle\b"), ("spotbugsMain", r"spotbugs"),
-                                  ("pmdMain", r"\bpmd\b")) if re.search(rx, text)]
+            if "testcontainers" in text.lower():
+                res["kinds"]["be.integration"]["requires"] = ["docker"]
+        static = [(t, parser, rep) for t, rx, parser, rep in (
+            ("checkstyleMain", r"\bcheckstyle\b", "checkstyle", "**/build/reports/checkstyle/*.xml"),
+            ("spotbugsMain", r"spotbugs", "spotbugs", "**/build/reports/spotbugs/*.xml"),
+            ("pmdMain", r"\bpmd\b", "pmd", "**/build/reports/pmd/*.xml")) if re.search(rx, text)]
         if static:
-            res["kinds"]["be.static"] = {"cmd": gw + static, "reports": []}
+            # bitta tur — bitta parser: birinchi topilgan vosita hisoboti o'qiladi, qolganlari chiqish kodi bilan
+            t0, parser, rep = static[0]
+            res["kinds"]["be.static"] = {"cmd": gw + [t for t, _, _ in static], "reports": [rep], "parser": parser}
         if "testcontainers" in text.lower():
             res["notes"].append("Testcontainers bor — integratsion testlar uchun Docker kerak")
         if "springdoc" in text.lower():
@@ -69,11 +75,16 @@ def detect(repo: Path) -> dict:
         if "maven-failsafe-plugin" in text:
             res["kinds"]["be.integration"] = {"cmd": mw + ["-B", "verify", "-Dsurefire.skip=true"],
                                               "reports": ["**/target/failsafe-reports/TEST-*.xml"]}
-        static = [g for g, rx in (("checkstyle:check", r"maven-checkstyle-plugin"),
-                                  ("spotbugs:check", r"spotbugs-maven-plugin"), ("pmd:check", r"maven-pmd-plugin"))
-                  if re.search(rx, text)]
+            if "testcontainers" in text.lower():
+                res["kinds"]["be.integration"]["requires"] = ["docker"]
+        static = [(g, parser, rep) for g, rx, parser, rep in (
+            ("checkstyle:check", r"maven-checkstyle-plugin", "checkstyle", "**/target/checkstyle-result.xml"),
+            ("spotbugs:check", r"spotbugs-maven-plugin", "spotbugs", "**/target/spotbugsXml.xml"),
+            ("pmd:check", r"maven-pmd-plugin", "pmd", "**/target/pmd.xml")) if re.search(rx, text)]
         if static:
-            res["kinds"]["be.static"] = {"cmd": mw + ["-B"] + static, "reports": []}
+            g0, parser, rep = static[0]
+            res["kinds"]["be.static"] = {"cmd": mw + ["-B"] + [g for g, _, _ in static], "reports": [rep],
+                                         "parser": parser}
         if "testcontainers" in text.lower():
             res["notes"].append("Testcontainers bor — integratsion testlar uchun Docker kerak")
         if "springdoc" in text.lower():

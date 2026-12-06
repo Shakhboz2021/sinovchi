@@ -14,7 +14,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import gitguard, junit, paths, results
-from .config import Config, KindConf
+from .config import STATIC_PARSERS, Config, KindConf
+from .drivers import static
 from .redact import redact
 
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
@@ -90,9 +91,51 @@ def _fresh_reports(repo: Path, patterns, since: float) -> list:
     return out
 
 
-def run_kind(cfg: Config, k: KindConf, run_dir: Path) -> results.Suite:
+def docker_ok():
+    """(ishlayaptimi, sabab)."""
+    try:
+        p = subprocess.run(["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, timeout=30)
+    except FileNotFoundError:
+        return False, "docker o'rnatilmagan"
+    except subprocess.TimeoutExpired:
+        return False, "docker javob bermadi (30 s)"
+    if p.returncode != 0:
+        return False, "Docker ishlamayapti (docker info xato qaytardi)"
+    return True, ""
+
+
+def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
+    from .drivers import api, apictx, security
+    suite = results.Suite(kind=k.id, repo=k.repo, cmd=f"(ichki: {k.driver})")
+    t0 = time.time()
+    try:
+        if "ctx" not in ctx_cache:
+            ctx_cache["ctx"] = apictx.ApiContext(cfg)
+        ctx = ctx_cache["ctx"]
+        cases, msg = (api.run if k.driver == "api" else security.run)(ctx)
+    except apictx.ContextError as e:
+        suite.status, suite.message, suite.duration = "error", redact(str(e)), time.time() - t0
+        return suite
+    suite.duration = time.time() - t0
+    suite.cases = cases
+    suite.message = redact(msg)
+    if not cases:
+        suite.status = "not_applicable"
+    else:
+        suite.status = results.suite_status(cases)
+    return suite
+
+
+def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results.Suite:
+    if k.driver != "command":
+        return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {})
     repo = cfg.repos[k.repo]
     suite = results.Suite(kind=k.id, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
+    if "docker" in k.requires:
+        ok, why = docker_ok()
+        if not ok:
+            suite.status, suite.message = "error", f"{why} — integratsion testlar (Testcontainers) uchun kerak"
+            return suite
     if not repo.path.is_dir():
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
@@ -108,13 +151,18 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path) -> results.Suite:
     suite.exit_code = code
     _redact_file(log)
 
-    cases, problems = [], []
-    if k.parser == "junit":
-        dest = run_dir / "junit" / f"{k.id}.{k.repo}"
+    cases, problems, findings, static_msg = [], [], [], ""
+    if k.parser != "exit":
+        dest = run_dir / "reports" / f"{k.id}.{k.repo}"
+        parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
             try:
-                cases += junit.parse_file(rp)
-            except (junit.JUnitError, OSError) as e:
+                if k.parser == "junit":
+                    cases += junit.parse_file(rp)
+                else:
+                    findings += static.PARSERS[k.parser](rp, repo.path)
+                parsed_any = True
+            except (junit.JUnitError, static.StaticError, OSError) as e:
                 problems.append(f"{rp.name}: {e}")
                 continue
             dest.mkdir(parents=True, exist_ok=True)
@@ -122,6 +170,8 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path) -> results.Suite:
             shutil.copyfile(rp, out)
             _redact_file(out)
             suite.reports.append(str(out.relative_to(run_dir)))
+        if k.parser in STATIC_PARSERS and parsed_any:
+            cases, static_msg = static.to_cases(findings, k.fail_on)
     suite.cases = cases
 
     if err:
@@ -135,6 +185,9 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path) -> results.Suite:
         suite.status = "error"
         suite.message = (f"hisobot topilmadi ({', '.join(k.reports)}); chiqish kodi {code}"
                          + (f"; {'; '.join(problems)}" if problems else ""))
+    elif k.parser in STATIC_PARSERS:
+        suite.status = results.suite_status(cases)
+        suite.message = "; ".join(filter(None, [static_msg] + problems))
     else:
         suite.status = results.suite_status(cases)
         if code not in (0, None) and suite.status in ("passed", "flaky", "skipped"):
@@ -176,12 +229,14 @@ def run(cfg: Config, kinds=None, repos=None, progress=None) -> tuple:
     for k in chosen:
         groups.setdefault(k.repo, []).append(k)
 
+    ctx_cache = {}
+
     def do_repo(items):
         out = []
         for k in items:
             if progress:
                 progress(f"→ {k.id} ({k.repo})")
-            s = run_kind(cfg, k, run_dir)
+            s = run_kind(cfg, k, run_dir, ctx_cache)
             if progress:
                 progress(f"  {k.id} ({k.repo}): {s.status}")
             out.append(s)
