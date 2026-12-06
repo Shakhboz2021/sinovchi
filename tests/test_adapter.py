@@ -18,7 +18,7 @@ ENV_KEYS = ("LOYIHACHI_PROJECT", "LOYIHACHI_WORKSPACE", "LOYIHACHI_SPEC", "LOYIH
             "SINOVCHI_LOYIHACHI_BIN", "FAKE_LOYIHACHI_LOG", "FAKE_LOYIHACHI_FAIL")
 
 
-class AdapterTest(TmpHome):
+class AdapterBase(TmpHome):
     def setUp(self):
         super().setUp()
         self._saved = {k: os.environ.get(k) for k in ENV_KEYS}
@@ -71,6 +71,8 @@ class AdapterTest(TmpHome):
     def plugin(self):
         return self.ws / ".workspace" / "plugins" / "qa"
 
+
+class AdapterTest(AdapterBase):
     def test_run_publishes_spec_backlog_and_panel(self):
         self.write_config({
             "be.unit": self.unit("--passed", "3", "--failed", "1", "--log-pii"),
@@ -215,3 +217,81 @@ class AdapterTest(TmpHome):
         self.assertLessEqual(len(n), adapter.NOTE_LIMIT)
         self.assertNotIn("|", n)
         self.assertNotIn("000 00 00", adapter._note("tel +998 90 000 00 00"))  # sintetik telefon
+
+
+class AdapterVerifyTest(AdapterBase):
+    """`loyihachi qa verify` — spec'dagi AC ssenariylari, jadval qatori, panel kartochkasi."""
+
+    def setUp(self):
+        super().setUp()
+        import fake_api
+        self.srv, self.base = fake_api.start()
+        self._tok = os.environ.get("QA_TOKEN_ALICE")
+        os.environ["QA_TOKEN_ALICE"] = "tok-alice"  # sintetik (fake_api.TOKENS)
+        specs = self.ws / "docs" / "specs"
+        specs.mkdir(parents=True)
+        (specs / "0042-arizalar.md").write_text(
+            "# 0042\n\n- [ ] **AC1** — Profil ko'rinadi\n- [ ] **AC2** — Limit tekshiriladi\n", encoding="utf-8")
+        data = {"project": {"name": "demo-loyiha"}, "repos": {"backend": {"path": str(self.repo), "stack": "gradle"}},
+                "kinds": {"be.unit": self.unit("--passed", "2")},
+                "api": {"base_url": self.base, "user": "alice"},
+                "security": {"users": {"alice": {"role": "user", "token_env": "QA_TOKEN_ALICE"}}}}
+        p = paths.project_config("demo-loyiha")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(config.dumps(data), encoding="utf-8")
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        if self._tok is None:
+            os.environ.pop("QA_TOKEN_ALICE", None)
+        else:
+            os.environ["QA_TOKEN_ALICE"] = self._tok
+        super().tearDown()
+
+    def scen(self):
+        from sinovchi import verify as v
+        d = v.scenarios_dir("demo-loyiha", "0042")
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "AC1.toml").write_text('ac = "AC1"\n[[steps]]\nrequest = { method = "GET", path = "/api/me" }\n'
+                                    'expect = { status = 200 }\n', encoding="utf-8")
+        (d / "AC2.toml").write_text('ac = "AC2"\n[[steps]]\nrequest = { method = "GET", path = "/api/items", '
+                                    'query = { limit = "abc" } }\nexpect = { status = 400 }\n', encoding="utf-8")
+        return d
+
+    def test_verify_publishes_acceptance_row_and_card(self):
+        self.scen()
+        self.assertEqual(self.main("verify", "-q"), 1)
+        spec = [c for c in self.calls() if c[0] == "spec"]
+        rows = {c[c.index("--kind") + 1]: c for c in spec}
+        self.assertIn("Qabul ssenariylari (QA)", rows)
+        self.assertIn("Unit", rows)  # regressiya ham yuritildi
+        self.assertNotIn("Qo'lda QA (dev stend)", rows)
+        a = rows["Qabul ssenariylari (QA)"]
+        self.assertEqual((a[a.index("--repo") + 1], a[a.index("--result") + 1]), ("_all", "fail"))
+        self.assertEqual(a[a.index("--note") + 1], "AC 1/2: AC2 o'tmadi")
+        self.assertEqual(a[a.index("--cmd") + 1], "loyihachi qa verify")
+        self.assertEqual([c for c in self.calls() if c[0] == "backlog"], [])  # AC topilmalari vazifaga qaytadi
+        st = json.loads((self.plugin() / "status.json").read_text(encoding="utf-8"))
+        card = st["cards"][1]
+        self.assertEqual((card["label"]["en"], card["value"], card["tone"]), ("Acceptance criteria (AC)", "1/2", "bad"))
+        rdir = self.plugin() / st["links"][0]["href"].rsplit("/", 1)[0]
+        self.assertTrue((rdir / "media" / "acceptance" / "AC2.html").is_file())
+
+    def test_verify_only_acceptance_and_spec_errors(self):
+        self.scen()
+        self.assertEqual(self.main("verify", "-q", "--no-regression", "--no-backlog"), 1)
+        kinds = [c[c.index("--kind") + 1] for c in self.calls() if c[0] == "spec"]
+        self.assertNotIn("Unit", kinds)
+        os.environ.pop("LOYIHACHI_SPEC")
+        self.assertEqual(self.main("verify"), 2)
+        self.assertIn("spec raqami kerak", self.err)
+        (self.ws / "docs" / "specs" / "0042-boshqa.md").write_text("# x\n", encoding="utf-8")
+        self.assertEqual(self.main("verify", "--spec", "0042"), 2)
+        self.assertIn("bir nechta fayl", self.err)
+
+    def test_scenario_init_and_check(self):
+        self.assertEqual(self.main("scenario", "check"), 1)
+        self.assertTrue(any("Ssenariysiz AC: AC1, AC2" in x for x in self.out))
+        self.assertEqual(self.main("scenario", "init"), 0)
+        self.assertEqual(self.main("scenario", "check"), 0)

@@ -20,6 +20,8 @@ from pathlib import Path
 
 from sinovchi import config, detect, paths, report, results
 from sinovchi import run as runner
+from sinovchi import scenario as scen
+from sinovchi import verify as verify_mod
 from sinovchi.kinds import title
 from sinovchi.redact import redact
 
@@ -31,7 +33,7 @@ TUR = {
     "be.load": "Yuklama", "be.static": "Statik tahlil",
     "mob.unit": "Unit", "mob.widget": "Widget / UI", "mob.contract": "Contract (API)", "mob.golden": "Golden / snapshot",
     "mob.e2e": "Integratsion (E2E)", "mob.i18n": "Ko'p tillilik", "mob.static": "Statik tahlil",
-    "web.e2e": "Integratsion (E2E)", "regression": "Regressiya", "manual": "Qo'lda QA (dev stend)",
+    "web.e2e": "Integratsion (E2E)", "regression": "Regressiya", "acceptance": "Qabul ssenariylari (QA)", "manual": "Qo'lda QA (dev stend)",
 }
 NOTE_LIMIT = 150
 BACKLOG_LIMIT = 20
@@ -41,6 +43,7 @@ T = {  # panel yorliqlari (uch tilda)
     "tests": {"uz-Latn": "Testlar o'tdi", "ru": "Тесты пройдены", "en": "Tests passed"},
     "security": {"uz-Latn": "Xavfsizlik topilmalari", "ru": "Находки безопасности", "en": "Security findings"},
     "regress": {"uz-Latn": "Yangi yiqilganlar", "ru": "Новые падения", "en": "New failures"},
+    "accept": {"uz-Latn": "Qabul mezonlari (AC)", "ru": "Критерии приёмки (AC)", "en": "Acceptance criteria (AC)"},
     "kind": {"uz-Latn": "Tur", "ru": "Тип", "en": "Kind"},
     "repo": {"uz-Latn": "Repo", "ru": "Репо", "en": "Repo"},
     "result": {"uz-Latn": "Natija", "ru": "Результат", "en": "Result"},
@@ -177,6 +180,12 @@ def rows_for(data: dict, full_run: bool, report_href: str | None) -> list:
         ok = sum(1 for c in cases if c["status"] in ("passed", "flaky"))
         flaky = sum(1 for c in cases if c["status"] == "flaky")
         st = s["status"]
+        if s["kind"] == verify_mod.KIND and cases:
+            bad = [c["name"].split(" — ")[0] for c in cases if c["status"] != "passed"]
+            res = "pass" if not bad else "fail"
+            note = f"AC {ok}/{len(cases)}" + (": " + ", ".join(bad) + " o'tmadi" if bad else "")
+            out.append((s["repo"], tur, res, _note(note), "loyihachi qa verify"))
+            continue
         if st in ("passed", "flaky"):
             res, note = "pass", f"{ok}/{len(cases)}" + (f", beqaror {flaky}" if flaky else "")
         elif st == "failed":
@@ -226,7 +235,7 @@ def backlog_items(data: dict) -> list:
             for c in s["cases"]:
                 if c["status"] in ("failed", "error"):
                     items.append(("yuqori", f"Xavfsizlik: {c['name']}", s["repo"]))
-        if s["status"] == "error" and s["kind"] != "regression":
+        if s["status"] == "error" and s["kind"] not in ("regression", verify_mod.KIND):
             items.append(("o'rta", f"Sinovçi: {title(s['kind'])} ({s['repo']}) bajarilmadi", s["repo"]))
     for label in (data.get("regression") or {}).get("new_failures", []):
         items.append(("o'rta", f"Regressiya: {label}", label.split(" · ")[1] if " · " in label else ""))
@@ -298,6 +307,14 @@ def copy_report(ctx, run_dir: Path, data: dict, keep: int) -> str:
     return f"reports/{data['run_id']}/report.html"
 
 
+def accept_card(data: dict) -> list:
+    acc = next((s for s in data["suites"] if s["kind"] == verify_mod.KIND), None)
+    if not acc or not acc["cases"]:
+        return []
+    ok = sum(1 for c in acc["cases"] if c["status"] == "passed")
+    return [{"label": T["accept"], "value": f"{ok}/{len(acc['cases'])}", "tone": "ok" if ok == len(acc["cases"]) else "bad"}]
+
+
 def status_doc(data: dict, report_href: str) -> dict:
     level, text, _ = report.verdict(data)
     s = data["summary"]
@@ -320,6 +337,7 @@ def status_doc(data: dict, report_href: str) -> dict:
         "cards": [
             {"label": T["verdict"], "value": text.split(" — ")[0],
              "tone": {"yes": "ok", "conditional": "warn", "no": "bad"}[level]},
+        ] + accept_card(data) + [
             {"label": T["tests"], "value": f"{ok}/{s['cases']}", "tone": "ok" if ok == s["cases"] else "bad"},
             {"label": T["security"], "value": str(sec), "tone": "bad" if sec else "ok"},
             {"label": T["regress"], "value": str(newf) if reg.get("baseline") else "—",
@@ -397,6 +415,67 @@ def cmd_publish(args, ctx, out):
                    backlog=not args.no_backlog, out=out)
 
 
+def spec_file(ctx, spec: str | None) -> Path:
+    if not spec:
+        raise AdapterError("spec raqami kerak: --spec NNNN (yoki LOYIHACHI_SPEC)")
+    if not re.fullmatch(r"\d{4}", spec):
+        raise AdapterError(f"spec raqami 4 xonali bo'lsin: {spec}")
+    found = sorted((ctx["workspace"] / "docs" / "specs").glob(f"{spec}-*.md"))
+    if len(found) != 1:
+        raise AdapterError(f"spec {spec}: " + ("topilmadi" if not found else
+                           "bir nechta fayl — " + ", ".join(f.name for f in found)))
+    return found[0]
+
+
+def cmd_verify(args, ctx, out):
+    cfg = config.load(ensure_config(ctx, out=out))
+    spec = args.spec or ctx["spec"]
+    sf = spec_file(ctx, spec)
+    sdir = verify_mod.scenarios_dir(cfg.name, spec)
+    prog = None if args.quiet else (lambda m: out(m))
+    _, run_dir, data = verify_mod.verify(cfg, sf, sdir, regression=not args.no_regression, progress=prog)
+    acc = next(s for s in data["suites"] if s["kind"] == verify_mod.KIND)
+    out("")
+    for c in acc["cases"]:
+        out(f"{'✅' if c['status'] == 'passed' else ('❌' if c['status'] == 'failed' else '⚠️')} {c['name']}")
+        if c["status"] != "passed" and c.get("message"):
+            out("   " + c["message"].splitlines()[0])
+    out(f"Chiqarish mumkinmi: {report.verdict(data)[1]}")
+    out(f"Hisobot: {run_dir / 'report.html'}")
+    pub = publish(ctx, cfg, run_dir, data, spec, full_run=False, dry_run=args.dry_run,
+                  backlog=not args.no_backlog, out=out)
+    if pub:
+        return pub
+    return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
+
+
+def cmd_scenario(args, ctx, out):
+    cfg = config.load(ensure_config(ctx, out=out))
+    spec = args.spec or ctx["spec"]
+    sf = spec_file(ctx, spec)
+    sdir = verify_mod.scenarios_dir(cfg.name, spec)
+    if args.action == "init":
+        made = verify_mod.init_scenarios(sf, sdir, args.type)
+        out(f"Papka: {sdir}")
+        for f in made:
+            out(f"  + {f.name}")
+        out(f"Yangi qoralama: {len(made)} ta")
+        return 0
+    try:
+        have = {s.ac for s in scen.load_dir(sdir)}
+    except scen.ScenarioError as e:
+        raise AdapterError(str(e)) from None
+    out(f"Papka: {sdir}")
+    missing = []
+    for ac, text in scen.spec_acs(sf):
+        out(f"  {'✅' if ac in have else '— '} {ac}: {text[:100]}")
+        if ac not in have:
+            missing.append(ac)
+    if missing:
+        out(f"Ssenariysiz AC: {', '.join(missing)}")
+    return 1 if missing else 0
+
+
 def cmd_init(args, ctx, out):
     p = paths.project_config(ctx["slug"])
     if p.exists() and not args.force:
@@ -440,6 +519,18 @@ def build_parser():
     sp.add_argument("--dry-run", action="store_true")
     sp.add_argument("--no-backlog", action="store_true")
     sp.set_defaults(fn=cmd_publish)
+    sp = sub.add_parser("verify", help="vazifani tekshirish: spec'dagi har AC uchun ssenariy (video/replay) + regressiya")
+    sp.add_argument("--spec", help="spec raqami (sukut: LOYIHACHI_SPEC)")
+    sp.add_argument("--no-regression", action="store_true", help="faqat qabul ssenariylari")
+    sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--no-backlog", action="store_true")
+    sp.add_argument("-q", "--quiet", action="store_true")
+    sp.set_defaults(fn=cmd_verify)
+    sp = sub.add_parser("scenario", help="qabul ssenariylari: init (qoralama) | check")
+    sp.add_argument("action", choices=["init", "check"])
+    sp.add_argument("--spec")
+    sp.add_argument("--type", choices=["http", "web"], default="http")
+    sp.set_defaults(fn=cmd_scenario)
     sp = sub.add_parser("init", help="LOYIHACHI_REPOS dan sinovchi konfiguratsiyasi")
     sp.add_argument("--force", action="store_true")
     sp.set_defaults(fn=cmd_init)

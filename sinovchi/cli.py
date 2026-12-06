@@ -8,6 +8,8 @@ from pathlib import Path
 
 from . import __version__, baseline, config, detect, paths, report, results
 from . import run as runner
+from . import scenario as scen
+from . import verify as verify_mod
 from .kinds import KINDS, title
 
 ICON = {"passed": "✅", "failed": "❌", "error": "⚠️", "skipped": "⏭", "flaky": "🔁", "not_applicable": "—"}
@@ -155,6 +157,81 @@ def cmd_run(args):
     return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
 
 
+def cmd_verify(args):
+    cfg = _cfg(args)
+    spec = Path(args.spec_file).expanduser()
+    if not spec.is_file():
+        return _err(f"spec fayli topilmadi: {spec}")
+    prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
+    run, run_dir, data = verify_mod.verify(cfg, spec, args.scenarios, regression=not args.no_regression,
+                                           progress=prog, baseline=args.baseline)
+    if args.json:
+        print(json.dumps({"run_dir": str(run_dir), **data}, ensure_ascii=False, indent=2))
+    else:
+        acc = next(s for s in data["suites"] if s["kind"] == verify_mod.KIND)
+        print()
+        for c in acc["cases"]:
+            print(f"{ICON[c['status']]} {c['name']}")
+            if c["status"] != "passed" and c.get("message"):
+                print("   " + c["message"].splitlines()[0])
+        print("\n".join(_summary_lines(data)))
+        print(f"\nChiqarish mumkinmi: {report.verdict(data)[1]}")
+        print(f"Hisobot: {run_dir / 'report.html'}")
+    runner.clean(cfg.name, cfg.keep_runs)
+    return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
+
+
+def cmd_scenario(args):
+    cfg = _cfg(args)
+    spec = Path(args.spec_file).expanduser() if args.spec_file else None
+    if args.action == "init" and not spec:
+        return _err("--spec-file kerak")
+    d = Path(args.dir).expanduser() if args.dir else verify_mod.scenarios_dir(cfg.name, verify_mod.spec_id(spec)) \
+        if spec else None
+    if d is None:
+        return _err("--dir yoki --spec-file kerak")
+    if args.action == "init":
+        made = verify_mod.init_scenarios(spec, d, args.type)
+        print(f"Papka: {d}")
+        for f in made:
+            print(f"  + {f.name}")
+        print(f"Yangi qoralama: {len(made)} ta (bor ssenariylarga tegilmadi)")
+        return 0
+    try:
+        scs = scen.load_dir(d)
+    except scen.ScenarioError as e:
+        return _err(str(e))
+    have = {s.ac for s in scs}
+    print(f"Papka: {d} — ssenariy: {len(scs)} ta, xato yo'q")
+    if spec:
+        for ac, text in scen.spec_acs(spec):
+            print(f"  {'✅' if ac in have else '— '} {ac}: {text[:100]}")
+        missing = [ac for ac, _ in scen.spec_acs(spec) if ac not in have]
+        if missing:
+            print(f"Ssenariysiz AC: {', '.join(missing)}")
+            return 1
+    return 0
+
+
+def cmd_tools(args):
+    import shutil
+    import subprocess
+    from .drivers import accept
+    npm = shutil.which("npm")
+    if not npm:
+        return _err("npm topilmadi (Node.js kerak)")
+    d = accept.tools_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    print(f"Playwright o'rnatiladi: {d} (loyiha repo'lariga tegilmaydi; internetdan yuklanadi)")
+    for cmd in ([npm, "install", "--prefix", str(d), "--no-audit", "--no-fund", "playwright@1"],
+                [str(d / "node_modules" / ".bin" / "playwright"), "install", "chromium"]):
+        print("$ " + " ".join(cmd))
+        if subprocess.run(cmd, cwd=d).returncode != 0:
+            return _err("o'rnatish muvaffaqiyatsiz")
+    print("Tayyor.")
+    return 0
+
+
 def cmd_report(args):
     cfg = _cfg(args)
     d = runner.find_run(cfg.name, args.run)
@@ -268,6 +345,27 @@ def build_parser():
     sp.add_argument("-q", "--quiet", action="store_true")
     sp.add_argument("--baseline", help="shu yugurish bilan solishtirish (sukut: qadalgan baza yoki oldingi)")
     sp.set_defaults(fn=cmd_run)
+
+    sp = with_cfg(sub.add_parser("verify", help="vazifani tekshirish: spec'dagi har AC uchun qabul ssenariysi + regressiya"))
+    sp.add_argument("--spec-file", required=True, help="vazifa spec'i (docs/specs/NNNN-….md)")
+    sp.add_argument("--scenarios", help="ssenariylar papkasi (sukut: ~/.config/sinovchi/projects/<loyiha>/scenarios/NNNN)")
+    sp.add_argument("--no-regression", action="store_true", help="faqat qabul ssenariylari")
+    sp.add_argument("--baseline")
+    sp.add_argument("-q", "--quiet", action="store_true")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_verify)
+
+    sp = with_cfg(sub.add_parser("scenario", help="qabul ssenariylari: init (qoralama) | check"))
+    sp.add_argument("action", choices=["init", "check"])
+    sp.add_argument("--spec-file")
+    sp.add_argument("--dir")
+    sp.add_argument("--type", choices=["http", "web"], default="http")
+    sp.set_defaults(fn=cmd_scenario)
+
+    sp = sub.add_parser("tools", help="yordamchi vositalar: install playwright")
+    sp.add_argument("action", choices=["install"])
+    sp.add_argument("tool", choices=["playwright"])
+    sp.set_defaults(fn=cmd_tools)
 
     sp = with_cfg(sub.add_parser("report", help="yugurish xulosasi"))
     sp.add_argument("run", nargs="?", default="latest")

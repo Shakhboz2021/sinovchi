@@ -15,6 +15,7 @@ KINDS = {
     "mob.i18n": {"area": "mobile", "title": "Mobile: ko'p tillilik"},
     "mob.static": {"area": "mobile", "title": "Mobile: statik tahlil"},
     "web.e2e": {"area": "web", "title": "Web: brauzer E2E"},
+    "acceptance": {"area": "common", "title": "Qabul ssenariylari (AC)"},
     "regression": {"area": "common", "title": "Regressiya"},
     "manual": {"area": "common", "title": "Qo'lda QA"},
 }

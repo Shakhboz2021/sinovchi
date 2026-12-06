@@ -115,7 +115,8 @@ def markdown(data: dict) -> str:
             if c.get("message"):
                 L += ["  ```", *("  " + x for x in c["message"].splitlines()[:12]), "  ```"]
             for m in c.get("media", []):
-                L.append(f"  ![{Path(m).name}]({m})")
+                img = m.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))
+                L.append(f"  ![{Path(m).name}]({m})" if img else f"  [{Path(m).name}]({m})")
         if len(bad) > 50:
             L.append(f"- … yana {len(bad) - 50} ta")
         if su.get("log"):
@@ -200,8 +201,11 @@ def html_page(data: dict) -> str:
                            for m in c.get("media", []) if m.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")))
             vids = "".join(f"<video src=\"{_e(m)}\" controls preload=\"metadata\" style=\"max-width:100%\"></video>"
                            for m in c.get("media", []) if m.lower().endswith((".mp4", ".webm")))
+            links = " · ".join(f"<a href=\"{_e(m)}\">{_e(Path(m).name)}</a>"
+                               for m in c.get("media", []) if m.lower().endswith(".html"))
+            links = f"<p>▶ {links}</p>" if links else ""
             P.append(f"<details><summary class=\"{c['status']}\">{ICON[c['status']]} {_e(where + c['name'])}</summary>"
-                     f"{body}{imgs}{vids}</details>")
+                     f"{links}{body}{imgs}{vids}</details>")
         if len(bad) > 100:
             P.append(f"<p class=\"muted\">… yana {len(bad) - 100} ta</p>")
     if not any_bad:
