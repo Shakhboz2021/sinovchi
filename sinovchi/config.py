@@ -164,6 +164,9 @@ def parse(data: dict, source: Path | None = None) -> Config:
                 raise ConfigError(f"{where}: driver = {driver} uchun cmd kerak emas")
             cmd = []
         reports = _str_list(f"{where} reports", k.get("reports", []))
+        for pat in reports:
+            if pat.startswith(("/", "~")) or ".." in Path(pat).parts:
+                raise ConfigError(f"{where} reports: «{pat}» — repo ichidagi nisbiy yo'l bo'lsin")
         parser = k.get("parser", "junit" if reports else "exit")
         if parser not in PARSERS:
             raise ConfigError(f"{where}: parser — {', '.join(PARSERS)} dan biri")

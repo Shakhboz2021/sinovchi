@@ -58,6 +58,8 @@ class ConfigTest(unittest.TestCase):
             {**self.BASE, "kinds": {"be.unit": {"repo": "be", "cmd": ["x"], "timeout": 0}}},
             {**self.BASE, "repos": {"be": {"path": "/x", "stack": "cobol"}}},
             {**self.BASE, "retention": {"keep_runs": -1}},
+            {**self.BASE, "kinds": {"be.unit": {"repo": "be", "cmd": ["x"], "reports": ["/abs/*.xml"]}}},
+            {**self.BASE, "kinds": {"be.unit": {"repo": "be", "cmd": ["x"], "reports": ["../up/*.xml"]}}},
         ]
         for b in bad:
             with self.assertRaises(config.ConfigError, msg=str(b)):
