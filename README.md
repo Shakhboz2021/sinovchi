@@ -83,6 +83,23 @@ options = { allow_same = ["appName"], exclude = ["lib/dev/**"] }
 ```
 Golden farq rasmlari (`test/failures/*.png`) repo'dan natija papkasiga ko'chiriladi va yiqilgan testga biriktiriladi.
 
+### Python
+
+`pyproject.toml`, `setup.py`, `requirements*.txt` yoki `tests/test_*.py` bo'lsa — stack `python`, tur `be.unit`:
+
+```toml
+[kinds."be.unit"]
+repo = "api"
+cmd = ["python3", "-m", "unittest", "discover", "-s", "tests", "-v"]   # parser = "unittest"
+# pytest bo'lsa: ["python3", "-m", "pytest", "-v", "-rfE", "-p", "no:cacheprovider"], parser = "pytest"
+parser = "unittest"
+env = { PYTHONDONTWRITEBYTECODE = "1" }
+```
+
+Natija `-v` chiqishidan o'qiladi (hisobot fayli yozilmaydi, `__pycache__` va `.pytest_cache` qoldirilmaydi).
+pytest — `pytest.ini`, `conftest.py`, `[tool.pytest…]` yoki bog'liqliklarda `pytest` bo'lsa; repo'da `.venv` bo'lsa, o'sha interpretator.
+Python statik tahlili (ruff/mypy) hali yo'q.
+
 ### Statik tahlil
 `parser` — `checkstyle`, `spotbugs`, `pmd` yoki `sarif`; `fail_on = "error"` (sukut) yoki `"warning"`.
 Integratsion testlar Testcontainers ishlatsa: `requires = ["docker"]` — Docker ishlamasa natija «error» bo'ladi, «o'tdi» emas.

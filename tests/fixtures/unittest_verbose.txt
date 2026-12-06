@@ -1,0 +1,58 @@
+test_broken (unittest.loader._FailedTest.test_broken) ... ERROR
+test_doc (test_demo.Calc.test_doc)
+Hujjatli test. ... ok
+test_error (test_demo.Calc.test_error) ... ERROR
+test_fail (test_demo.Calc.test_fail) ... FAIL
+test_ok (test_demo.Calc.test_ok) ... ok
+test_print (test_demo.Calc.test_print) ... ok
+test_skip (test_demo.Calc.test_skip) ... skipped 'hali emas'
+test_sub (test_demo.Calc.test_sub) ... 
+  test_sub (test_demo.Calc.test_sub) (i=1) ... FAIL
+test_xfail (test_demo.Calc.test_xfail) ... expected failure
+
+======================================================================
+ERROR: test_broken (unittest.loader._FailedTest.test_broken)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_broken
+Traceback (most recent call last):
+  File "/usr/lib/python3.14/unittest/loader.py", line 433, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "/usr/lib/python3.14/unittest/loader.py", line 374, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "/repo/tests/test_broken.py", line 1, in <module>
+    import yoq_modul_xyz
+ModuleNotFoundError: No module named 'yoq_modul_xyz'
+
+
+======================================================================
+ERROR: test_error (test_demo.Calc.test_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/repo/tests/test_demo.py", line 19, in test_error
+    raise RuntimeError("kutilmagan")
+RuntimeError: kutilmagan
+
+======================================================================
+FAIL: test_fail (test_demo.Calc.test_fail)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/repo/tests/test_demo.py", line 16, in test_fail
+    self.assertEqual(2, 3)
+    ~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: 2 != 3
+
+======================================================================
+FAIL: test_sub (test_demo.Calc.test_sub) (i=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/repo/tests/test_demo.py", line 32, in test_sub
+    self.assertNotEqual(i, 1)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^
+AssertionError: 1 == 1
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.001s
+
+FAILED (failures=2, errors=2, skipped=1, expected failures=1)
+chiqish matni

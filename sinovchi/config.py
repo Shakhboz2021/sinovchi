@@ -12,9 +12,10 @@ from .kinds import KINDS
 
 NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
-STACKS = ("gradle", "maven", "flutter", "web", "other")
-PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter", "dart-analyze")
-LOG_PARSERS = ("flutter", "dart-analyze")  # natija logdan o'qiladi, reports kerak emas
+STACKS = ("gradle", "maven", "flutter", "python", "web", "other")
+PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter", "dart-analyze",
+           "unittest", "pytest")
+LOG_PARSERS = ("flutter", "dart-analyze", "unittest", "pytest")  # natija logdan o'qiladi, reports kerak emas
 STATIC_PARSERS = ("checkstyle", "spotbugs", "pmd", "sarif")
 DRIVERS = ("command", "api", "security", "i18n")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
