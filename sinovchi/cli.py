@@ -42,7 +42,8 @@ def cmd_detect(args):
         print(f"{d['path']}  [{d['stack']}]")
         for kid, k in d["kinds"].items():
             off = "" if k.get("enabled", True) else "  (o'chirilgan)"
-            print(f"  {kid:16} {' '.join(k['cmd'])}{off}")
+            what = ' '.join(k['cmd']) if k.get('cmd') else f"(ichki: {k.get('driver')})"
+            print(f"  {kid:16} {what}{off}")
         for n in d["notes"]:
             print(f"  · {n}")
     return 0
@@ -69,13 +70,14 @@ def cmd_init(args):
         for kid, k in d["kinds"].items():
             if kid in data["kinds"]:
                 continue  # bir tur — bitta repo (MVP); ikkinchisi qo'lda qo'shiladi
-            entry = {"repo": key, "cmd": k["cmd"]}
-            if k.get("reports"):
-                entry["reports"] = k["reports"]
-                if k.get("parser"):
-                    entry["parser"] = k["parser"]
+            entry = {"repo": key}
+            if k.get("driver"):
+                entry["driver"] = k["driver"]
             else:
-                entry["parser"] = "exit"
+                entry["cmd"] = k["cmd"]
+                if k.get("reports"):
+                    entry["reports"] = k["reports"]
+                entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
             if k.get("requires"):
                 entry["requires"] = k["requires"]
             if k.get("env"):
@@ -119,7 +121,8 @@ def _summary_lines(data: dict) -> list:
         bad = [c for c in su["cases"] if c["status"] in ("failed", "error")]
         for c in bad[:10]:
             first = (c.get("message") or "").splitlines()[0][:160] if c.get("message") else ""
-            lines.append(f"     ❌ {c.get('classname', '')}.{c['name']}".replace(" .", " ") + (f": {first}" if first else ""))
+            where = f"{c['classname']} › " if c.get("classname") else ""
+            lines.append(f"     ❌ {where}{c['name']}" + (f": {first}" if first else ""))
         if len(bad) > 10:
             lines.append(f"     … yana {len(bad) - 10} ta")
     return lines

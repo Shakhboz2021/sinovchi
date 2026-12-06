@@ -1,0 +1,2 @@
+WARNING|STATIC_WARNING|UNUSED_LOCAL_VARIABLE|/repo/lib/greeting.dart|9|11|6|The value of the local variable 'unused' isn't used.
+WARNING|STATIC_WARNING|UNUSED_IMPORT|/repo/test/greeting_widget_test.dart|1|8|31|Unused import: 'package:flutter/material.dart'.

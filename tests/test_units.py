@@ -159,10 +159,16 @@ class DetectTest(TmpHome):
         (r / "lib" / "l10n").mkdir(parents=True)
         (r / "lib" / "l10n" / "app_uz.arb").write_text("{}")
         (r / "pubspec.yaml").write_text("name: app\ndependencies:\n  flutter:\n    sdk: flutter\ndev_dependencies:\n  bloc_test: any\n")
+        (r / "test").mkdir()
+        (r / "test" / "a_test.dart").write_text("void main() { test('x', () {}); }")
+        (r / "test" / "b_test.dart").write_text("void main() { testWidgets('x', (t) async {}); }")
         d = detect.detect(r)
         self.assertEqual(d["stack"], "flutter")
-        self.assertIn("mob.unit", d["kinds"])
-        self.assertTrue(any("ARB" in n for n in d["notes"]))
+        self.assertEqual(d["kinds"]["mob.unit"]["parser"], "flutter")
+        self.assertIn("mob.widget", d["kinds"])
+        self.assertNotIn("mob.golden", d["kinds"])
+        self.assertEqual(d["kinds"]["mob.i18n"], {"driver": "i18n"})
+        self.assertEqual(d["kinds"]["mob.static"]["parser"], "dart-analyze")
 
     def test_unknown_and_missing(self):
         self.assertEqual(detect.detect(self.tmp)["stack"], "other")

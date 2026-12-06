@@ -9,13 +9,14 @@ import shutil
 import signal
 import subprocess
 import time
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 from . import gitguard, junit, paths, results
 from .config import STATIC_PARSERS, Config, KindConf
-from .drivers import static
+from .drivers import flutter, static
 from .redact import redact
 
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
@@ -105,9 +106,18 @@ def docker_ok():
 
 
 def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
-    from .drivers import api, apictx, security
+    from .drivers import api, apictx, i18n, security
     suite = results.Suite(kind=k.id, repo=k.repo, cmd=f"(ichki: {k.driver})")
     t0 = time.time()
+    if k.driver == "i18n":
+        repo = cfg.repos[k.repo].path
+        if not repo.is_dir():
+            suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo}"
+            return suite
+        cases, msg = i18n.run(repo, k.options)
+        suite.duration, suite.cases, suite.message = time.time() - t0, cases, redact(msg)
+        suite.status = results.suite_status(cases) if cases else "not_applicable"
+        return suite
     try:
         if "ctx" not in ctx_cache:
             ctx_cache["ctx"] = apictx.ApiContext(cfg)
@@ -139,6 +149,16 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     if not repo.path.is_dir():
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
+    test_dir = k.options.get("test_dir", "test")
+    if k.parser == "flutter":
+        select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.id, "all"))
+        files = flutter.select_files(repo.path, select, test_dir)
+        if not files:
+            suite.status = "not_applicable"
+            suite.message = f"{test_dir}/ da «{select}» turidagi test fayli yo'q"
+            return suite
+        k = replace(k, cmd=list(k.cmd) + files)
+        suite.cmd = redact(shlex.join(k.cmd if len(files) <= 5 else list(k.cmd[:-len(files)]) + [f"({len(files)} fayl)"]))
     logs = run_dir / "logs"
     logs.mkdir(exist_ok=True)
     log = logs / f"{k.id}.{k.repo}.log"
@@ -152,7 +172,21 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     _redact_file(log)
 
     cases, problems, findings, static_msg = [], [], [], ""
-    if k.parser != "exit":
+    if k.parser == "flutter":
+        moved = flutter.collect_failures(repo.path, test_dir, set(before or {}), t0,
+                                         run_dir / "media" / f"{k.id}.{k.repo}")
+        cases = flutter.parse_machine(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        for c in cases:
+            if c.status in ("failed", "error"):
+                cdir = str(Path(c.classname).parent) if c.classname else ""
+                c.media = [str(f.relative_to(run_dir)) for d, f in moved if cdir == d or cdir.startswith(d + "/")]
+        if moved:
+            problems.append(f"golden farq rasmlari: {len(moved)} ta (repo'dan natija papkasiga ko'chirildi)")
+    elif k.parser == "dart-analyze":
+        findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        if findings or code == 0:
+            cases, static_msg = static.to_cases(findings, k.fail_on)
+    elif k.parser != "exit":
         dest = run_dir / "reports" / f"{k.id}.{k.repo}"
         parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
@@ -183,9 +217,9 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
         suite.status = st
     elif not cases:
         suite.status = "error"
-        suite.message = (f"hisobot topilmadi ({', '.join(k.reports)}); chiqish kodi {code}"
-                         + (f"; {'; '.join(problems)}" if problems else ""))
-    elif k.parser in STATIC_PARSERS:
+        what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
+        suite.message = f"{what}; chiqish kodi {code}" + (f"; {'; '.join(problems)}" if problems else "")
+    elif k.parser in STATIC_PARSERS + ("dart-analyze",):
         suite.status = results.suite_status(cases)
         suite.message = "; ".join(filter(None, [static_msg] + problems))
     else:
