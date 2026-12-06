@@ -18,7 +18,7 @@ from . import paths
 KINDS = ("source", "git", "archive", "apk", "aab", "ipa", "ios-app", "binary", "web", "api", "image")
 SOURCE_LIKE = ("source", "git", "archive")      # natijada manba kodi papkasi
 ARTIFACTS = ("apk", "aab", "ipa", "ios-app", "binary", "image")
-LATER = {"apk": "B", "aab": "B", "ipa": "B", "ios-app": "B", "binary": "D", "image": "D"}  # 0036 bosqichlari
+LATER = {"binary": "D", "image": "D"}  # 0036 bosqichlari (ilovalar — B, tayyor)
 GIT_HOSTS = ("github.com", "gitlab.com", "bitbucket.org")
 API_HINT = re.compile(r"(openapi|swagger|api-docs)[^/]*$|\.(json|ya?ml)$", re.I)
 MAGIC = {b"\xcf\xfa\xed\xfe": "Mach-O", b"\xce\xfa\xed\xfe": "Mach-O", b"\xca\xfe\xba\xbe": "Mach-O (universal)",

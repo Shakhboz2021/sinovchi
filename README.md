@@ -165,8 +165,25 @@ sinovchi fetch -p shop                                # git/arxiv manbalarini ya
 Git klon va ochilgan arxivlar `~/.local/share/sinovchi/sources/<loyiha>/` da turadi; manba joyiga hech narsa yozilmaydi,
 klon o'chib ketsa `run` uni qayta oladi. Manzilda login/parol bo'lsa rad etiladi (git'ning o'z sozlamasi ishlatiladi).
 Web/API host'i `allowed_hosts` ga qo'shiladi — faqat dev/test stend bering.
-Ilova (`apk`, `aab`, `ipa`, `ios-app`), binary va Docker image `[targets]` ga yoziladi; ularning tekshiruvlari
-(ilova auditi, emulator/simulator, CLI ssenariylari) keyingi bosqichlarda.
+Ilova (`apk`, `aab`, `ipa`, `ios-app`), binary va Docker image `[targets]` ga yoziladi. Binary va image tekshiruvlari
+(CLI ssenariylari, Docker), emulator/simulator'da smoke keyingi bosqichlarda.
+
+### Ilova auditi (`app.audit`)
+
+Ilova obyekti bo'lsa `init` `[kinds."app.audit"]` ni qo'shadi (`repo = ""` — barcha ilovalar; yoki bitta target nomi).
+Ilova ishga tushirilmaydi — faylning o'zi o'qiladi (faqat stdlib, tashqi vosita kerak emas):
+
+- **Android** (apk — binary XML manifest, aab — protobuf manifest): `debuggable`, `allowBackup`, `usesCleartextTraffic`,
+  ruxsatsiz ochiq (exported) provider/service/receiver/activity, xavfli ruxsatlar, past `targetSdkVersion`
+  (`options.min_target_sdk`, sukut 34), v1 imzo bor-yo'qligi;
+- **iOS** (ipa, simulator `.app`): ATS o'chirilgani va istisnolar, bo'sh yoki namuna `NS…UsageDescription`, URL sxemalari,
+  `embedded.mobileprovision` — `get-task-allow` (debug imzo), qurilmalar ro'yxati, muddat;
+- **ichidagi fayllar**: maxfiy kalitlar (AWS, Google API, Slack, Stripe live, private key), ichki/test manzillar
+  (localhost, 10.x, 192.168.x, staging, .local), shifrlanmagan `http://`, matn fayllarida shaxsiy ma'lumot naqshlari;
+- hajm va eng katta fayllar.
+
+Og'irlik: yuqori → testni yiqitadi; `fail_on = "warning"` bo'lsa o'rta ham yiqitadi; qolganlari ogohlantirish (skipped).
+Topilgan sir hisobotga yozilmaydi — faqat turi va fayl nomi.
 
 ## Qabul ssenariylari (`verify`)
 

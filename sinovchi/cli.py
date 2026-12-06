@@ -129,7 +129,11 @@ def cmd_init(args):
                 print('  contract/xavfsizlik: [kinds."be.api"] driver = "api" (repo bilan); ssenariylar: scenario init')
         else:
             data["targets"][key_for(it.name)] = {"kind": it.kind, "location": it.location}
-            print(f"  tekshiruvlari 0036 {tg.LATER[it.kind]} bosqichida keladi (hozircha ro'yxatga olindi)")
+            if it.kind in config.APP_TARGETS:
+                data["kinds"].setdefault("app.audit", {"repo": "", "driver": "audit"})
+                print("  app.audit: manifest/Info.plist, sirlar, ichki manzillar (barcha ilova obyektlari)")
+            else:
+                print(f"  tekshiruvlari 0036 {tg.LATER[it.kind]} bosqichida keladi (hozircha ro'yxatga olindi)")
     for sect in ("repos", "targets"):
         if not data[sect]:
             del data[sect]
