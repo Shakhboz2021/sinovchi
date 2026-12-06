@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+from .drivers import python as pyt
+
 _SKIP_DIRS = {".git", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods"}
 
 
@@ -112,6 +114,22 @@ def detect(repo: Path) -> dict:
                                    "env": {"PLAYWRIGHT_JUNIT_OUTPUT_NAME": "test-results/junit.xml"},
                                    "enabled": False}
         res["notes"].append("Playwright bor — web E2E MVP'dan keyin; o'chirilgan holda qo'shildi")
+    elif pyt.is_python(repo):
+        res["stack"] = "python"
+        tdir = pyt.test_dir(repo)
+        py = pyt.interpreter(repo)
+        env = {"PYTHONDONTWRITEBYTECODE": "1"}  # __pycache__ qoldirmaslik
+        if pyt.uses_pytest(repo):
+            res["kinds"]["be.unit"] = {"cmd": [py, "-m", "pytest", "-v", "-rfE", "-p", "no:cacheprovider"],
+                                       "parser": "pytest", "env": env}
+        elif tdir:
+            res["kinds"]["be.unit"] = {"cmd": [py, "-m", "unittest", "discover", "-s", tdir, "-v"],
+                                       "parser": "unittest", "env": env}
+        else:
+            res["notes"].append("Python: test papkasi (tests/, test/) topilmadi")
+        if py != "python3":
+            res["notes"].append(f"Python: virtual muhit ishlatiladi — {py}")
+        res["notes"].append("Python: statik tahlil (ruff/mypy) hali qo'llanmaydi")
     else:
         res["notes"].append("tanish qurilish vositasi topilmadi")
     return res

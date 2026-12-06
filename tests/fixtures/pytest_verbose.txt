@@ -1,0 +1,28 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.1, pytest-8.3.4, pluggy-1.5.0 -- /usr/bin/python3
+rootdir: /repo
+collecting ... collected 7 items / 1 error
+
+tests/test_calc.py::test_ok PASSED                                       [ 14%]
+tests/test_calc.py::test_fail FAILED                                     [ 28%]
+tests/test_calc.py::test_skip SKIPPED (hali emas)                        [ 42%]
+tests/test_calc.py::test_param[1-2] PASSED                               [ 57%]
+tests/test_calc.py::TestCls::test_m PASSED                               [ 71%]
+tests/test_calc.py::TestCls::test_m ERROR                                [ 71%]
+tests/test_calc.py::test_xf XFAIL (bilinadi)                             [ 85%]
+tests/test_calc.py::test_xp XPASS                                        [100%]
+
+==================================== ERRORS ====================================
+______________________ ERROR collecting tests/test_broken.py ___________________
+ImportError while importing test module '/repo/tests/test_broken.py'.
+E   ModuleNotFoundError: No module named 'yoq_modul_xyz'
+=================================== FAILURES ===================================
+__________________________________ test_fail ___________________________________
+    def test_fail():
+>       assert 2 == 3
+E       assert 2 == 3
+=========================== short test summary info ============================
+FAILED tests/test_calc.py::test_fail - assert 2 == 3
+ERROR tests/test_calc.py::TestCls::test_m - RuntimeError: teardown
+ERROR tests/test_broken.py
+============== 1 failed, 3 passed, 1 skipped, 1 xfailed, 1 xpassed, 2 errors in 0.05s ==============

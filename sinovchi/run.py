@@ -18,6 +18,7 @@ from . import baseline as baseline_mod
 from . import gitguard, junit, paths, report, results
 from .config import STATIC_PARSERS, Config, KindConf
 from .drivers import flutter, static
+from .drivers import python as pyt
 from .redact import redact
 
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
@@ -170,6 +171,9 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
                 c.media = [str(f.relative_to(run_dir)) for d, f in moved if cdir == d or cdir.startswith(d + "/")]
         if moved:
             problems.append(f"golden farq rasmlari: {len(moved)} ta (repo'dan natija papkasiga ko'chirildi)")
+    elif k.parser in ("unittest", "pytest"):
+        text = log.read_text(encoding="utf-8", errors="replace")
+        cases = pyt.parse_unittest(text) if k.parser == "unittest" else pyt.parse_pytest(text)
     elif k.parser == "dart-analyze":
         findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if findings or code == 0:
@@ -305,6 +309,7 @@ EXPECTED = {
     "gradle": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
     "maven": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
     "flutter": ("mob.unit", "mob.widget", "mob.i18n", "mob.static"),
+    "python": ("be.unit",),
 }
 
 
