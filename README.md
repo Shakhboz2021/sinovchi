@@ -148,6 +148,36 @@ body = '{"username": "probe", "password": "wrong"}'
 ```
 Har qanday 5xx — yiqilish. OpenAPI'da `security` umuman e'lon qilinmagan bo'lsa, `public` dan tashqari hamma operatsiya himoyalangan deb olinadi.
 
+## Qabul ssenariylari (`verify`)
+
+Vazifa spec'idagi har qabul mezoni (`- [ ] **AC1** — …` yoki `- **AC1** …`) uchun TOML ssenariy yoziladi —
+loyiha repo'sida emas, `~/.config/sinovchi/projects/<loyiha>/scenarios/<NNNN>/AC1.toml` da (repo'da iz qolmaydi).
+
+```
+sinovchi scenario init  -p demo --spec-file docs/specs/0042-….md [--type http|web]   # qoralamalar
+sinovchi scenario check -p demo --spec-file docs/specs/0042-….md                     # ssenariysiz AC bormi
+sinovchi verify -p demo --spec-file docs/specs/0042-….md [--no-regression]
+```
+
+```toml
+ac = "AC2"
+title = "Ariza yuboriladi"
+type = "http"                       # backend: so'rov → javob, replay HTML bilan
+[[steps]]
+name = "Ariza yaratish"
+request = { method = "POST", path = "/api/applications", user = "alice", json = { amount = 100 } }
+expect = { status = 201, json = { "$.status" = "NEW" }, contains = ["id"], absent = ["Exception"] }
+save = { id = "$.id" }              # keyingi qadamlarda {{id}}
+```
+
+`type = "web"` — brauzer ssenariysi, video bilan (`[web] base_url` kerak): har qadamda bitta amal —
+`goto = "/login"`, `click = "text=Kirish"`, `fill = { selector = "#phone", value = "…" }`, `press`, `expect_text`, `expect_url`, `wait`.
+Playwright Sinovçi'ning o'z papkasiga o'rnatiladi (`sinovchi tools install playwright`, internetdan yuklanadi).
+
+Har AC — `acceptance` suite'ida bitta holat: o'tdi / yiqildi / bajarib bo'lmadi (ssenariy yo'q, vosita yo'q, yozuvchi so'rov
+`allow_writes = false` da). Har ssenariy uchun `media/acceptance/AC*.html` — qadamlar vaqt bo'yicha ochiladigan replay
+(web'da video va skrinshotlar bilan). Ma'lumotlar faqat sintetik; javoblar va loglar redact'dan o'tadi.
+
 ## Loyihaçi plagini
 
 Yadro Loyihaçi'ga bog'liq emas; `adapters/loyihachi/` — yupqa qatlam (`plugin.json` → `loyihachi qa …`).
@@ -158,6 +188,8 @@ loyihachi qa init [--force]                      # LOYIHACHI_REPOS dan konfigura
 loyihachi qa run [--spec NNNN] [-k TUR …] [--dry-run] [--no-backlog]
 loyihachi qa publish [RUN] [--spec NNNN]          # mavjud yugurishni qayta berish
 loyihachi qa status
+loyihachi qa verify [--spec NNNN] [--no-regression]   # vazifani AC bo'yicha tekshirish
+loyihachi qa scenario init|check [--spec NNNN]
 ```
 
 `qa run` testlarni Sinovçi yadrosi bilan yuritadi, so'ng natijani faqat `loyihachi` CLI orqali qaytaradi:

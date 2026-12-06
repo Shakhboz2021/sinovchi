@@ -324,12 +324,14 @@ def gaps(cfg: Config) -> list:
     return want
 
 
-def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None) -> tuple:
-    """(Run, run_dir, results dict)."""
-    chosen = select(cfg, kinds, repos)
+def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra=None, only_extra=False) -> tuple:
+    """(Run, run_dir, results dict). extra(run_dir, progress) → [Suite] — oldin yuritiladi (qabul ssenariylari);
+    only_extra — sozlangan turlarsiz, faqat extra."""
+    chosen = [] if only_extra else select(cfg, kinds, repos)
     rid, run_dir = new_run_dir(cfg.name)
     run = results.Run(project=cfg.name, run_id=rid, started=_now_iso())
     t0 = time.time()
+    first = list(extra(run_dir, progress)) if extra else []
     groups = {}
     for k in chosen:
         groups.setdefault(k.repo, []).append(k)
@@ -353,7 +355,8 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None) -> tu
                 run.suites += suites
     order = {k.id: i for i, k in enumerate(chosen)}
     run.suites.sort(key=lambda s: (order.get(s.kind, 0), s.repo))
-    run.gaps = gaps(cfg) if not kinds and not repos else []
+    run.suites = first + run.suites
+    run.gaps = gaps(cfg) if not kinds and not repos and not only_extra else []
     run.regression, reg_suite = baseline_mod.regression(cfg.name, run.to_dict(), baseline)
     run.suites.append(reg_suite)
     run.duration = time.time() - t0

@@ -96,6 +96,15 @@ class Config:
     source: Path | None = None
     api: ApiConf | None = None
     security: SecurityConf | None = None
+    web: "WebConf | None" = None
+
+
+@dataclass
+class WebConf:
+    base_url: str
+    headless: bool = True
+    timeout: int = 15          # bitta qadam uchun, soniya
+    viewport: tuple = (1280, 720)
 
 
 def _check_keys(where, data, allowed):
@@ -117,7 +126,7 @@ def _int(where, v, lo=1):
 
 
 def parse(data: dict, source: Path | None = None) -> Config:
-    _check_keys("ildiz", data, ("project", "repos", "kinds", "retention", "safety", "api", "security"))
+    _check_keys("ildiz", data, ("project", "repos", "kinds", "retention", "safety", "api", "security", "web"))
     proj = data.get("project")
     if not isinstance(proj, dict):
         raise ConfigError("[project] bo'limi yo'q")
@@ -214,6 +223,8 @@ def parse(data: dict, source: Path | None = None) -> Config:
     for k in kinds.values():
         if k.driver in ("api", "security") and api is None:
             raise ConfigError(f'[kinds."{k.id}"]: driver = {k.driver} uchun [api] bo\'limi kerak')
+        if k.driver in ("api", "security") and not api.spec:
+            raise ConfigError(f'[kinds."{k.id}"]: driver = {k.driver} uchun [api] spec kerak')
         if k.driver == "security" and sec is None:
             raise ConfigError(f'[kinds."{k.id}"]: driver = security uchun [security] bo\'limi kerak')
     if api and sec:
@@ -224,7 +235,7 @@ def parse(data: dict, source: Path | None = None) -> Config:
     return Config(name, repos, kinds,
                   _int("[retention] keep_runs", ret.get("keep_runs", 50)),
                   _int("[retention] keep_reports", ret.get("keep_reports", 10)),
-                  hosts, source, api, sec)
+                  hosts, source, api, sec, _parse_web(data["web"]) if "web" in data else None)
 
 
 def _str_map(where, v):
@@ -251,9 +262,10 @@ def _parse_api(a) -> ApiConf:
     if not isinstance(a, dict):
         raise ConfigError("[api]: jadval bo'lishi kerak")
     _check_keys("[api]", a, ("spec", "base_url", "user", "allow_writes", "timeout", "params", "headers"))
-    for key in ("spec", "base_url"):
-        if not isinstance(a.get(key), str) or not a[key]:
-            raise ConfigError(f"[api] {key} majburiy")
+    if not isinstance(a.get("base_url"), str) or not a["base_url"]:
+        raise ConfigError("[api] base_url majburiy")
+    if "spec" in a and (not isinstance(a["spec"], str) or not a["spec"]):
+        raise ConfigError("[api] spec — OpenAPI fayl yoki URL")
     if not re.match(r"^https?://", a["base_url"]):
         raise ConfigError("[api] base_url http:// yoki https:// bilan boshlanadi")
     aw = a.get("allow_writes", False)
@@ -262,8 +274,25 @@ def _parse_api(a) -> ApiConf:
     user = a.get("user")
     if user is not None and not isinstance(user, str):
         raise ConfigError("[api] user — matn")
-    return ApiConf(a["spec"], a["base_url"].rstrip("/"), user, aw, _int("[api] timeout", a.get("timeout", 10)),
+    return ApiConf(a.get("spec", ""), a["base_url"].rstrip("/"), user, aw, _int("[api] timeout", a.get("timeout", 10)),
                    _str_map("[api.params]", a.get("params", {})), _str_map("[api.headers]", a.get("headers", {})))
+
+
+def _parse_web(w) -> WebConf:
+    if not isinstance(w, dict):
+        raise ConfigError("[web]: jadval bo'lishi kerak")
+    _check_keys("[web]", w, ("base_url", "headless", "timeout", "viewport"))
+    if not isinstance(w.get("base_url"), str) or not re.match(r"^https?://", w["base_url"]):
+        raise ConfigError("[web] base_url — http:// yoki https:// bilan")
+    if not isinstance(w.get("headless", True), bool):
+        raise ConfigError("[web] headless — true/false")
+    vp = w.get("viewport", [1280, 720])
+    if not (isinstance(vp, list) and len(vp) == 2 and all(isinstance(x, int) and 200 <= x <= 4000 for x in vp)):
+        raise ConfigError("[web] viewport — [kenglik, balandlik]")
+    timeout = _int("[web] timeout", w.get("timeout", 15))
+    if timeout > 120:
+        raise ConfigError("[web] timeout — 120 soniyadan oshmasin")
+    return WebConf(w["base_url"].rstrip("/"), w.get("headless", True), timeout, tuple(vp))
 
 
 def _parse_security(s) -> SecurityConf:
