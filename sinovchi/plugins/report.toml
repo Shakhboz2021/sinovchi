@@ -1,0 +1,8 @@
+[plugin]
+name = "report"
+api = 1
+description = "Har yugurishdan keyin report.md va report.html (o'zi yetarli, tashqi resurssiz)"
+module = "sinovchi.report"
+
+[exporters.report]
+function = "write"

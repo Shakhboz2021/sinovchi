@@ -1,0 +1,11 @@
+[plugin]
+name = "api"
+api = 1
+description = "Ishlab turgan servisga OpenAPI asosida: contract (be.api) va xavfsizlik (be.security)"
+module = "sinovchi.drivers.apictx"
+
+[checks.api]
+function = "check_api"
+
+[checks.security]
+function = "check_security"

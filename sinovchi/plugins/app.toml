@@ -1,0 +1,8 @@
+[plugin]
+name = "app"
+api = 1
+description = "Ilova auditi: apk, aab, ipa, simulator .app — manifest, sirlar, ichki manzillar"
+module = "sinovchi.drivers.appaudit"
+
+[checks.audit]
+function = "check"

@@ -161,3 +161,11 @@ def detect(repo: Path):
     if not kinds_found - {None}:
         res["notes"].append("test/ da test fayli topilmadi")
     return res
+
+
+def check_i18n(ctx):
+    """check plagini (plugins/flutter.toml): ARB kalitlari, placeholder'lar, kodda qattiq matn."""
+    from . import i18n
+    if ctx.repo_path is None or not ctx.repo_path.is_dir():
+        return {"status": "error", "message": f"repo papkasi topilmadi: {ctx.repo_path}"}
+    return i18n.run(ctx.repo_path, ctx.options)

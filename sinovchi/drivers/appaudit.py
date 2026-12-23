@@ -458,3 +458,30 @@ def to_cases(found: list, info: dict, fail_on: str = "error") -> tuple:
     o = counts["o'rta"]
     msg = f"topilmalar: yuqori {counts['yuqori']}, o'rta {o}, past {counts['past']}, info {counts['info']}"
     return cases, msg
+
+
+def check(ctx) -> dict:
+    """check plagini (plugins/app.toml): [targets] dagi ilovalar (yoki bittasi) auditi."""
+    from ..config import APP_TARGETS
+    names = [ctx.repo] if ctx.repo else [n for n, t in ctx.targets.items() if t["kind"] in APP_TARGETS]
+    if not names:
+        return {"repo": "_all", "status": "not_applicable", "message": "[targets] da ilova (apk/aab/ipa/ios-app) yo'q"}
+    cases, msgs = [], []
+    for n in names:
+        t = ctx.targets[n]
+        try:
+            found, info = audit(Path(t["location"]), t["kind"], ctx.options)
+        except (AuditError, OSError, KeyError, ValueError) as e:
+            cases.append(Case(name=f"{n}: audit", classname=n, status="error", message=redact(str(e))[:MSG_LIMIT]))
+            msgs.append(f"{n}: xato")
+            continue
+        got, msg = to_cases(found, info, ctx.fail_on)
+        for c in got:
+            c.name = f"{n}: {c.name}" if len(names) > 1 else c.name
+            c.classname = f"{n}.{c.classname}"
+        cases += got
+        msgs.append(f"{n}: {msg}" if len(names) > 1 else msg)
+    from ..results import suite_status
+    status = "error" if all(c.status == "error" for c in cases) else suite_status(cases)   # birorta ham o'qilmadi
+    return {"repo": ctx.repo or "_all", "cases": cases, "status": status,
+            "message": "; ".join(msgs + [c.message for c in cases if c.status == "error"])}

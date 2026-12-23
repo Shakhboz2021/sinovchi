@@ -33,6 +33,22 @@ class PluginError(Exception):
 
 
 @dataclass
+class CheckContext:
+    """check plagini funksiyasiga beriladi: `fn(ctx)` → `(cases, xabar)` yoki
+    `{"cases", "message", "status", "repo"}` (ixtiyoriy kalitlar; status bo'lmasa — case'lardan hisoblanadi)."""
+    kind: str                  # tur ID (masalan be.license)
+    id: str                    # konfiguratsiya kaliti («be.license:api»)
+    repo: str                  # [repos]/[targets] dagi nom yoki "" (hammasi)
+    repo_path: Path | None     # manba papkasi ([repos] dagi bo'lsa)
+    options: dict
+    fail_on: str
+    targets: dict              # nom → {"kind", "location"}
+    project: str
+    cache: dict                # bitta yugurish ichida check'lar uchun umumiy
+    config: object = None      # ichki Config — shartnoma emas, faqat ichki plaginlar uchun
+
+
+@dataclass
 class Plugin:
     name: str
     source: str                       # builtin | user | package

@@ -15,3 +15,6 @@ source = "core"
 
 [parsers.dart-analyze]
 source = "core"
+
+[checks.i18n]
+function = "check_i18n"

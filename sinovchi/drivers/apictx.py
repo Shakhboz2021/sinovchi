@@ -131,3 +131,23 @@ def body_hint(resp) -> str:
         return ""
     text = resp.body[:300].decode("utf-8", "replace").replace("\n", " ")
     return f" · javob: {redact(text)}"
+
+
+# --- check plaginlari (plugins/api.toml) ---
+
+def _check(ctx, which: str):
+    from . import api, security
+    try:
+        if "api" not in ctx.cache:              # bitta yugurishda API spec bir marta yuklanadi
+            ctx.cache["api"] = ApiContext(ctx.config)
+        return (api.run if which == "api" else security.run)(ctx.cache["api"])
+    except ContextError as e:
+        return {"status": "error", "message": str(e)}
+
+
+def check_api(ctx):
+    return _check(ctx, "api")
+
+
+def check_security(ctx):
+    return _check(ctx, "security")

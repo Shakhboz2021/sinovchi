@@ -7,6 +7,7 @@ import os
 import shlex
 import shutil
 import signal
+import sys
 import subprocess
 import time
 from dataclasses import replace
@@ -15,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import baseline as baseline_mod
-from . import config, gitguard, paths, plugins, report, results
+from . import config, gitguard, paths, plugins, results
 from .config import Config, KindConf
 from .drivers import flutter, node, static
 from .redact import redact
@@ -106,68 +107,43 @@ def docker_ok():
     return True, ""
 
 
-def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
-    from .drivers import api, apictx, i18n, security
-    suite = results.Suite(kind=k.kind, repo=k.repo, cmd=f"(ichki: {k.driver})")
+def valid_cases(cases, who: str) -> list:
+    """Plagin qaytargan Case'lar: noto'g'ri turdagi qiymat — ValueError (results.json sxemasi buzilmasin)."""
+    cases = list(cases or [])
+    for c in cases:
+        if not isinstance(c, results.Case) or c.status not in results.STATUSES or not c.name:
+            raise ValueError(f"{who}: Case emas yoki holati noto'g'ri — {c!r:.120}")
+    return cases
+
+
+def run_builtin(cfg: Config, k: KindConf, cache: dict) -> results.Suite:
+    """Ichki tekshiruv (driver) — plagin reyestridagi check funksiyasi."""
+    suite = results.Suite(kind=k.kind, repo=k.repo or "_all", cmd=f"(ichki: {k.driver})")
     t0 = time.time()
-    if k.driver == "audit":
-        return audit_suite(cfg, k, suite, t0)
-    if k.driver == "i18n":
-        repo = cfg.repos[k.repo].path
-        if not repo.is_dir():
-            suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo}"
-            return suite
-        cases, msg = i18n.run(repo, k.options)
-        suite.duration, suite.cases, suite.message = time.time() - t0, cases, redact(msg)
-        suite.status = results.suite_status(cases) if cases else "not_applicable"
+    found = plugins.registry().checks().get(k.driver)
+    if found is None:
+        suite.status, suite.message = "error", f"check «{k.driver}» topilmadi (plagin yuklanmadimi? sinovchi plugins check)"
         return suite
+    pl, spec = found
+    ctx = plugins.CheckContext(
+        kind=k.kind, id=k.id, repo=k.repo, repo_path=cfg.repos[k.repo].path if k.repo in cfg.repos else None,
+        options=dict(k.options), fail_on=k.fail_on, project=cfg.name, cache=cache, config=cfg,
+        targets={n: {"kind": t.kind, "location": t.location} for n, t in cfg.targets.items()})
     try:
-        if "ctx" not in ctx_cache:
-            ctx_cache["ctx"] = apictx.ApiContext(cfg)
-        ctx = ctx_cache["ctx"]
-        cases, msg = (api.run if k.driver == "api" else security.run)(ctx)
-    except apictx.ContextError as e:
-        suite.status, suite.message, suite.duration = "error", redact(str(e)), time.time() - t0
-        return suite
+        out = plugins.function(pl, spec["function"])(ctx)
+        if isinstance(out, dict):
+            cases, msg, status = out.get("cases"), out.get("message", ""), out.get("status")
+            suite.repo = out.get("repo", suite.repo)
+        else:
+            (cases, msg), status = out, None
+        suite.cases = valid_cases(cases, f"check {k.driver}")
+        if status is not None and status not in results.STATUSES:
+            raise ValueError(f"check {k.driver}: holat noto'g'ri — {status!r}")
+    except Exception as e:  # noqa: BLE001 — check plagin kodi
+        suite.cases, status, msg = [], "error", f"check {k.driver}: {type(e).__name__}: {e}"
     suite.duration = time.time() - t0
-    suite.cases = cases
-    suite.message = redact(msg)
-    if not cases:
-        suite.status = "not_applicable"
-    else:
-        suite.status = results.suite_status(cases)
-    return suite
-
-
-def audit_suite(cfg: Config, k: KindConf, suite: results.Suite, t0: float) -> results.Suite:
-    from .config import APP_TARGETS
-    from .drivers import appaudit
-    names = [k.repo] if k.repo else [t.name for t in cfg.targets.values() if t.kind in APP_TARGETS]
-    suite.repo = k.repo or "_all"
-    if not names:
-        suite.status, suite.message = "not_applicable", "[targets] da ilova (apk/aab/ipa/ios-app) yo'q"
-        return suite
-    msgs = []
-    for n in names:
-        t = cfg.targets[n]
-        try:
-            found, info = appaudit.audit(Path(t.location), t.kind, k.options)
-        except (appaudit.AuditError, OSError, KeyError, ValueError) as e:
-            suite.cases.append(results.Case(name=f"{n}: audit", classname=n, status="error",
-                                            message=redact(str(e))[:results.MSG_LIMIT]))
-            msgs.append(f"{n}: xato")
-            continue
-        cases, msg = appaudit.to_cases(found, info, k.fail_on)
-        for c in cases:
-            c.name = f"{n}: {c.name}" if len(names) > 1 else c.name
-            c.classname = f"{n}.{c.classname}"
-        suite.cases += cases
-        msgs.append(f"{n}: {msg}" if len(names) > 1 else msg)
-    suite.duration = time.time() - t0
-    suite.status = results.suite_status(suite.cases)
-    if all(c.status == "error" for c in suite.cases):
-        suite.status = "error"                     # birorta ham ilova o'qilmadi
-    suite.message = redact("; ".join(msgs + [c.message for c in suite.cases if c.status == "error"]))
+    suite.message = redact(str(msg or ""))
+    suite.status = status or (results.suite_status(suite.cases) if suite.cases else "not_applicable")
     return suite
 
 
@@ -214,7 +190,10 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
             out = None
             problems.append(f"parser {k.parser}: {type(e).__name__}: {e}")
         if produces == "tests":
-            cases = list(out or [])
+            try:
+                cases = valid_cases(out, f"parser {k.parser}")
+            except ValueError as e:
+                problems.append(str(e))
         elif out is not None:
             cases, static_msg = static.to_cases(out, k.fail_on)
     elif k.parser == "dart-analyze":
@@ -228,7 +207,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
             try:
                 got = plugins.function(pl, spec["function"])(rp, repo.path)
                 if produces == "tests":
-                    cases += got
+                    cases += valid_cases(got, f"parser {k.parser}")
                 else:
                     findings += got
                 parsed_any = True
@@ -419,9 +398,22 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     run.duration = time.time() - t0
     run.finished = _now_iso()
     data = results.write(run, run_dir / "results.json")
-    report.write(data, run_dir)
+    export(data, run_dir, progress)
     (paths.runs_dir(cfg.name) / "latest").write_text(rid + "\n", encoding="utf-8")
     return run, run_dir, data
+
+
+def export(data: dict, run_dir: Path, progress=None) -> list:
+    """Exporter plaginlari (report.md/html va tashqilari). Xato yugurishni buzmaydi — ogohlantirish. → xatolar."""
+    errors = []
+    for pl, name, spec in plugins.registry().exporters():
+        try:
+            plugins.function(pl, spec["function"])(data, run_dir)
+        except Exception as e:  # noqa: BLE001 — exporter plagin kodi
+            msg = f"⚠️ exporter {name}: {type(e).__name__}: {redact(str(e))}"
+            errors.append(msg)
+            (progress or (lambda m: print(m, file=sys.stderr)))(msg)
+    return errors
 
 
 def list_runs(project: str) -> list:

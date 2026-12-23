@@ -14,7 +14,6 @@ from .kinds import all_kinds, base
 NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 # Steklar va parser'lar plaginlardan keladi (sinovchi.plugins): stacks(), parsers().
-DRIVERS = ("command", "api", "security", "i18n", "audit")
 APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
 SELECTS = ("unit", "widget", "golden", "all")
@@ -221,10 +220,16 @@ def parse(data: dict, source: Path | None = None) -> Config:
             repo = repo or ""
             if repo and (repo not in targets or targets[repo].kind not in APP_TARGETS):
                 raise ConfigError(f"{where}: repo '{repo}' — [targets] dagi ilova (apk/aab/ipa/ios-app) bo'lsin yoki bo'sh")
-        elif repo not in repos:
-            raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
-        if driver not in DRIVERS:
-            raise ConfigError(f"{where}: driver — {', '.join(DRIVERS)} dan biri")
+        elif driver in ("command", "api", "security", "i18n") or not isinstance(repo, (str, type(None))):
+            if repo not in repos:
+                raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")
+        else:                                   # plagin check'i: repo, target yoki "" (hammasi)
+            repo = repo or ""
+            if repo and repo not in repos and repo not in targets:
+                raise ConfigError(f"{where}: repo '{repo}' [repos] yoki [targets] da yo'q")
+        drivers = ("command",) + tuple(plugins.registry().checks())
+        if driver not in drivers:
+            raise ConfigError(f"{where}: driver — {', '.join(drivers)} dan biri" + HINT)
         if driver == "command":
             cmd = _str_list(f"{where} cmd", k.get("cmd"))
             if not cmd:
