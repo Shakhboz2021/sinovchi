@@ -473,7 +473,10 @@ def check_inventory(ctx):
 
 
 def check_secrets(ctx):
-    return _each(ctx, secrets)
+    out = _each(ctx, secrets)
+    if not isinstance(out, dict) and out[0]:
+        ctx.covers += ["CWE-798", "CWE-359", "CWE-540"]
+    return out
 
 
 def check_formats(ctx):

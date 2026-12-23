@@ -21,6 +21,7 @@ class Case:
     media: list = field(default_factory=list)
     dismissed: str = ""     # «xato emas» sababi
     was: str = ""           # belgilashdan oldingi holat
+    refs: list = field(default_factory=list)      # standart raqamlari: CWE-295, A07:2025, MASVS-NETWORK-1, WCAG 1.4.3
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Suite:
     reports: list = field(default_factory=list)
     repo_changes: list = field(default_factory=list)
     cases: list = field(default_factory=list)
+    covers: list = field(default_factory=list)    # shu tekshiruv ko'rib chiqqan standart bandlari
 
 
 @dataclass
@@ -90,7 +92,7 @@ def _clean(d: dict) -> dict:
     d["duration"] = round(d.get("duration", 0.0), 3)
     for c in d.get("cases", []):
         c["duration"] = round(c.get("duration", 0.0), 3)
-        for k in ("dismissed", "was"):
+        for k in ("dismissed", "was", "refs"):
             if not c.get(k):
                 c.pop(k, None)
     return d

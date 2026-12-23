@@ -5,9 +5,11 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
+from . import standards
+
 BAD_XML = re.compile("[^\t\n\r -퟿-�\U00010000-\U0010ffff]")
 LOCATED = re.compile(r"^(?P<rule>.+?) @ (?P<path>.+?)(?::(?P<line>\d+))?(?::\d+)?$")
-FINDING_KINDS = re.compile(r"\.(static|audit|secrets|formats|inventory|security)$")
+FINDING_KINDS = re.compile(r"\.(static|audit|secrets|formats|inventory|security|sast|dast|smoke)$")
 
 
 def _x(s) -> str:
@@ -55,6 +57,11 @@ def sarif(data: dict, run_dir: Path):
             m = LOCATED.match(c["name"])
             rid = s["kind"] + "/" + (m["rule"] if m else c.get("classname") or "topilma")
             rules.setdefault(rid, {"id": rid, "shortDescription": {"text": m["rule"] if m else c["name"]}})
+            cwe = [x for x in c.get("refs") or [] if x.startswith("CWE-")]
+            if c.get("refs") and "properties" not in rules[rid]:
+                rules[rid]["properties"] = {"tags": ["security"] * bool(cwe) + [f"external/cwe/cwe-{int(x[4:]):03}" for x in cwe]
+                                            + [x for x in c["refs"] if x not in cwe]}
+                rules[rid]["helpUri"] = standards.url(c["refs"][0])
             r = {"ruleId": rid, "level": "warning" if c["status"] == "skipped" else "error",
                  "message": {"text": c.get("message") or c["name"]}}
             if m:

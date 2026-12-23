@@ -425,7 +425,7 @@ def cmd_tools(args):
     d = accept.tools_dir()
     d.mkdir(parents=True, exist_ok=True)
     print(f"Playwright o'rnatiladi: {d} (loyiha repo'lariga tegilmaydi; internetdan yuklanadi)")
-    for cmd in ([npm, "install", "--prefix", str(d), "--no-audit", "--no-fund", "playwright@1"],
+    for cmd in ([npm, "install", "--prefix", str(d), "--no-audit", "--no-fund", "playwright@1", "axe-core@4"],
                 [str(d / "node_modules" / ".bin" / "playwright"), "install", "chromium"]):
         print("$ " + " ".join(cmd))
         if subprocess.run(cmd, cwd=d).returncode != 0:
@@ -514,6 +514,33 @@ def cmd_dismiss(args):
     print(f"Chiqarish mumkinmi: {report.verdict(data)[1]}")
     if any(d.glob("summary*.mp4")):
         print("Video eski natijani aytadi: sinovchi video bilan qayta tayyorlang")
+    return 0
+
+
+def cmd_standards(args):
+    from . import lang, standards
+    cfg = _cfg(args)
+    data = results.read(runner.find_run(cfg.name, args.run) / "results.json")
+    if not any("covers" in s for s in data["suites"]):
+        return _err("bu yugurishda standartlar yozilmagan — qayta tekshiring: sinovchi run")
+    cover = standards.coverage(data)
+    if args.json:
+        print(json.dumps(cover, ensure_ascii=False, indent=1))
+        return 0
+    icon = {"found": "❌", "clean": "🔹", "off": "⏭", "manual": "👤"}
+    for s in cover:
+        print(f"\n{s['name']} {s['version']}" + ("" if s["relevant"] else f" — {lang.tr('s.none', 'uz').lower()}"))
+        if not s["relevant"]:
+            continue
+        for k in standards.STATES:
+            rows = [r for r in s["rows"] if r["state"] == k]
+            if rows and (k in ("found", "clean") or args.all):
+                for r in rows:
+                    n = f" — {lang.tr('s.n', 'uz', bad=r['bad'], warn=r['warn'])}" if k == "found" else ""
+                    print(f"  {icon[k]} {r['id']} {handoff._title(r, 'uz')}{n}")
+            elif rows:
+                print(f"  {icon[k]} {lang.tr('s.' + k, 'uz')}: {len(rows)}")
+    print("\n" + lang.tr("p.std.note", "uz"))
     return 0
 
 
@@ -663,6 +690,12 @@ def build_parser():
     sp.add_argument("action", choices=["show", "set", "clear"], nargs="?", default="show")
     sp.add_argument("run", nargs="?", default="latest")
     sp.set_defaults(fn=cmd_baseline)
+
+    sp = with_cfg(sub.add_parser("standards", help="standartlar bo'yicha qamrov: OWASP, MASVS, WCAG, CWE Top 25, ISO 25010"))
+    sp.add_argument("run", nargs="?", default="latest")
+    sp.add_argument("--all", action="store_true", help="tekshirilmagan bandlarni ham sanab chiqish")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_standards)
 
     sp = with_cfg(sub.add_parser("dismiss", help="topilmani «xato emas» deb sababi bilan yopish (bo'sh — ro'yxat)"))
     sp.add_argument("finding", nargs="?", metavar="TOPILMA", help="to'liq nomi: \"qoida @ fayl:qator\"")

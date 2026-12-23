@@ -81,6 +81,19 @@ T = {   # kalit → (uz, ru, en)
                  "Fixed: {fixed}, new problems: {new}, still there: {still}."),
     "p.prev.new": ("Yangi muammolar", "Новые проблемы", "New problems"),
     "p.off": ("Xato emas deb belgilangan", "Отмечено как не ошибка", "Marked as not a problem"), "p.off.why": ("Sababi", "Причина", "Reason"),
+    "p.ref": ("Standart", "Стандарт", "Standard"), "p.std": ("Standartlar bo'yicha", "По стандартам", "Against the standards"),
+    "p.std.n": ("{name}: {all} banddan {seen} tasi qisman tekshirildi, muammo chiqqani {bad} ta",
+                "{name}: пунктов {all}, частично проверено {seen}, с замечаниями {bad}", "{name}: {seen} of {all} items partly checked, {bad} with findings"),
+    "p.std.note": ("Bu muvofiqlik sertifikati emas: avtomatik tekshiruv har bandning bir qismini ko'radi, qolganini odam tekshiradi.",
+                   "Это не сертификат соответствия: автоматическая проверка видит только часть каждого пункта, остальное проверяет человек.",
+                   "This is not a certificate of compliance: automatic checks see only a part of each item, a person has to check the rest."),
+    "s.found": ("Muammo topildi", "Есть замечания", "Findings"), "s.clean": ("Qisman tekshirildi, muammo topilmadi", "Частично проверено, замечаний нет", "Partly checked, nothing found"),
+    "s.off": ("Bu safar tekshirilmadi", "В этот раз не проверялось", "Not checked this time"),
+    "s.manual": ("Avtomatik tekshiruvimiz yo'q, odam ko'radi", "Автоматической проверки нет, смотрит человек", "No automatic check here, a person has to look"),
+    "s.req": ("Talab: ", "Требование: ", "Requirement: "),
+    "s.by": ("Tekshirgan", "Чем проверено", "Checked by"), "s.can": ("Tekshira oladi", "Чем можно проверить", "Can be checked by"),
+    "s.n": ("xato {bad}, ogohlantirish {warn}", "ошибок {bad}, предупреждений {warn}", "errors {bad}, warnings {warn}"),
+    "s.none": ("Bu loyihaga aloqasi topilmadi", "К этому проекту не относится", "Does not seem to apply to this project"),
     "p.next": ("Keyingi qadam", "Следующий шаг", "Next step"),
     "p.next.bad": ("Shu natija bilan birga berilgan fix.md faylini kod yordamchingizga bering: unda aniq joylar, buyruqlar va qoidalar bor. Tuzatgach, qayta tekshirtiring.",
                    "Передайте файл fix.md из этого результата своему помощнику по коду: в нём точные места, команды и правила. После исправления проверьте ещё раз.",
@@ -145,6 +158,9 @@ TOPICS = {
     "page": (("Sahifa brauzerda to'g'ri ishlamayapti", "Sahifani shu o'lchamda ochib, xatoni takrorlang va tuzating."),
              ("Страница в браузере работает неправильно", "Откройте её в этом размере, повторите ошибку и исправьте."),
              ("The page does not work correctly in a browser", "Open it at this size, reproduce the error and fix it.")),
+    "a11y": (("Sahifadan hamma ham foydalana olmaydi (WCAG)", "Ko'rsatilgan elementni WCAG mezoniga moslang: nom, tavsif, kontrast yoki tuzilma."),
+             ("Страницей могут пользоваться не все (WCAG)", "Приведите указанный элемент к критерию WCAG: имя, описание, контраст или структура."),
+             ("Not everyone can use the page (WCAG)", "Bring the element shown in line with the WCAG criterion: name, description, contrast or structure.")),
     "static": (("Kod tahlili xato topdi", "Ko'rsatilgan qatorni tuzating."), ("Анализ кода нашёл ошибку", "Исправьте указанную строку."),
                ("Code analysis found an error", "Fix the line shown.")),
     "app": (("Ilova faylida kamchilik bor", "Ilova sozlamasini tuzating va qayta yig'ing."),
@@ -170,7 +186,7 @@ RULE_TOPIC = {r: t for t, rs in _RULES.items() for r in rs}
 KIND_TOPIC = {"src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.dast": "webconf",
               "bin.audit": "binary", "image.audit": "image", "app.audit": "app", "web.smoke": "page", "be.api": "api", "be.security": "authz"}
 # xabari vositadan keladigan toifalar: matn asl holida ko'rsatiladi
-RAW = {"static", "test", "api", "authz"}
+RAW = {"static", "test", "api", "authz", "a11y"}
 
 
 def tr(key: str, lang: str, **kw) -> str:
@@ -211,6 +227,8 @@ def split_name(name: str) -> tuple:
 def topic(kind: str, name: str) -> str:
     kb = base(kind)
     rule, _ = split_name(name)
+    if kb == "web.smoke" and name.startswith("WCAG"):
+        return "a11y"
     if rule in RULE_TOPIC:
         return RULE_TOPIC[rule]
     if re.match(r"env-sir|tarixda-sir|ichida-", rule):

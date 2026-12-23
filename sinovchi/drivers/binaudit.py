@@ -192,6 +192,7 @@ def check(ctx):
     for n in names:
         try:
             got, info = audit(Path(ctx.targets[n]["location"]).expanduser())
+            ctx.covers.append("CWE-798")
         except (BinError, OSError, subprocess.TimeoutExpired) as e:
             got, info = [("error", "o'qilmadi", n, str(e))], n
         found += got

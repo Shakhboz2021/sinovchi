@@ -8,7 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import config, paths, report
+from . import config, paths, report, standards
 from .lang import LANGS, NAMES, RAW, explain, kind_title, reason, split_name, topic, tr, verdict
 from .redact import redact
 
@@ -35,7 +35,7 @@ def groups(data: dict, statuses) -> list:
                 g["kinds"].append(s["kind"])
             rule, where = split_name(c["name"])
             g["items"].append({"kind": s["kind"], "repo": s["repo"], "name": c["name"], "rule": rule, "where": clean(where),
-                               "classname": c.get("classname") or "", "message": clean(c.get("message"))})
+                               "classname": c.get("classname") or "", "message": clean(c.get("message")), "refs": c.get("refs") or []})
     return sorted(out.values(), key=lambda g: -len(g["items"]))
 
 
@@ -74,6 +74,12 @@ pre{font:13px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wr
 """
 
 
+STD_CSS = """
+a{color:inherit}details{border:1px solid var(--line);border-left:5px solid var(--mut);border-radius:8px;padding:8px 14px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}details li{margin:6px 0}details.found{border-left-color:var(--no)}details.clean{border-left-color:#4a7fb5}
+"""
+
+
 def _e(x) -> str:
     return html.escape(clean(x), quote=True)
 
@@ -93,6 +99,9 @@ def _card(g: dict, lang: str) -> str:
             shown.add(line)
         P.append(f"<li><code>{_e(i['where'])}</code>{msg}</li>")
     P.append("</ul>")
+    refs = list(dict.fromkeys(r for i in items for r in i["refs"]))
+    if refs:
+        P.append(f"<p class=mut>{_e(tr('p.ref', lang))}: {_e(', '.join(refs[:12]))}</p>")
     if len(items) > MAX_PLACES:
         P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(items) - MAX_PLACES))}</p>")
     return "".join(P) + "</div>"
@@ -114,6 +123,51 @@ def _since(data: dict, lang: str) -> list:
         if len(new) > MAX_PLACES:
             P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(new) - MAX_PLACES))}</p>")
     return P
+
+
+def _title(row: dict, lang: str) -> str:
+    t = row["title"]
+    text = t[{"en": 0, "uz": 1, "ru": 2}[lang]] if len(t) > 1 else t[0]
+    return tr("s.req", lang) + text if row["id"].startswith("MASVS") else text       # talab — tasdiq emas
+
+
+def _std_line(s: dict, lang: str) -> str:
+    n = s["counts"]
+    return tr("p.std.n", lang, name=f"{s['name']} {s['version']}", all=len(s["rows"]), seen=n["found"] + n["clean"], bad=n["found"])
+
+
+def standards_page(data: dict, lang: str) -> str:
+    """Har standartning har bandi: topildi, topilmadi, bajarilmadi yoki avtomatik tekshiruvi yo'q."""
+    cover = standards.coverage(data)
+    title = tr("p.std", lang)
+    P = [f"<!doctype html><html lang={lang}><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">"
+         f"<title>{_e(title)}: {_e(data['project'])}</title><style>{CSS}{STD_CSS}</style></head><body><main>"
+         f"<h1>{_e(title)}: {_e(data['project'])}</h1><div class=mut>{_e(data['started'][:16].replace('T', ' '))}</div><p>{_e(tr('p.std.note', lang))}</p>"]
+    for s in sorted(cover, key=lambda s: not s["relevant"]):
+        P.append(f"<h2><a href=\"{_e(s['url'])}\">{_e(s['name'])} {_e(s['version'])}</a></h2>")
+        if not s["relevant"]:
+            P.append(f"<p class=mut>{_e(tr('s.none', lang))}.</p>")
+            continue
+        P.append("<p class=mut>" + "; ".join(f"{_e(tr('s.' + k, lang))}: {n}" for k, n in s["counts"].items() if n) + ".</p>")
+        for k in standards.STATES:
+            rows = [r for r in s["rows"] if r["state"] == k]
+            if not rows:
+                continue
+            body = []
+            for r in rows:
+                kinds = ", ".join(kind_title(x, lang) for x in r["kinds"])
+                more = f"<div class=mut>{_e(tr('s.can' if k == 'off' else 's.by', lang))}: {_e(kinds)}</div>" if kinds else ""
+                if k == "found":
+                    places = "".join(f"<li><code>{_e(p)}</code></li>" for p in r["places"][:3])
+                    rest = f"<li class=mut>+{len(r['places']) - 3}</li>" if len(r["places"]) > 3 else ""
+                    more = f"<div class=mut>{_e(tr('s.n', lang, bad=r['bad'], warn=r['warn']))}</div><ul>{places}{rest}</ul>" + more
+                name = r["id"].removeprefix("ISO ") if s["key"] != "iso" else ""
+                level = f" ({r['level']})" if r["level"] else ""
+                P_link = f"<a href=\"{_e(r['url'])}\">{_e(name)}{level}</a> " if name else ""
+                body.append(f"<li>{P_link}{_e(_title(r, lang))}{more}</li>")
+            P.append(f"<details class={k}{' open' if k in ('found', 'clean') else ''}><summary>{_e(tr('s.' + k, lang))} · {len(rows)}</summary>"
+                     f"<ul>{''.join(body)}</ul></details>")
+    return "\n".join(P) + "</main></body></html>\n"
 
 
 def person(data: dict, lang: str) -> str:
@@ -148,6 +202,10 @@ def person(data: dict, lang: str) -> str:
     kinds = list(dict.fromkeys(kind_title(x["kind"], lang) for x in data["suites"] if x["kind"] != "regression" and x["status"] != "not_applicable"))
     if kinds:
         P.append(f"<h2>{_e(tr('l.kinds', lang))}</h2><p>{_e(', '.join(kinds))}</p>")
+    if any("covers" in x for x in data["suites"]):
+        P.append(f"<h2>{_e(tr('p.std', lang))}</h2><ul>"
+                 + "".join(f"<li>{_e(_std_line(s, lang))}</li>" for s in standards.coverage(data) if s["relevant"] and s["key"] != "iso")
+                 + f"</ul><p class=mut>{_e(tr('p.std.note', lang))}</p>")
     if data.get("gaps"):
         P.append(f"<h2>{_e(tr('p.gaps', lang))}</h2><p>{_e(', '.join(kind_title(k, lang) for k in data['gaps']))}</p>")
     P.append(f"<h2>{_e(tr('p.next', lang))}</h2><p>{_e(tr('p.next.bad' if bad or off else 'p.next.ok', lang))}</p></main></body></html>")
@@ -225,6 +283,9 @@ def fix_md(data: dict) -> str:
                     L.extend(f"  - `{x['where']}`" for x in same[:40])
                     if len(same) > 40:
                         L.append(f"  - and {len(same) - 40} more, see results.json")
+                if i["refs"]:
+                    link = standards.url(i["refs"][0])
+                    L.append(f"  - Standard: {', '.join(i['refs'])}" + (f" ({link})" if link else ""))
                 if i["message"]:
                     L.extend("  " + x for x in _fence("\n".join(i["message"].splitlines()[-25:])))
             L.append("")
@@ -260,6 +321,8 @@ def write(data: dict, run_dir: Path) -> list:
         f = run_dir / f"summary.{lang}.html"
         f.write_text(person(data, lang), encoding="utf-8")
         out.append(f)
+        if any("covers" in s for s in data["suites"]):
+            (run_dir / f"standards.{lang}.html").write_text(standards_page(data, lang), encoding="utf-8")
     f = run_dir / "fix.md"
     f.write_text(fix_md(data), encoding="utf-8")
     return out + [f]

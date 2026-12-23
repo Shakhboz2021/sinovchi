@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..redact import redact
 from ..results import MSG_LIMIT, Case
+from ..standards import CWE
 
 
 class StaticError(Exception):
@@ -74,6 +75,7 @@ def sarif(path: Path, repo: Path) -> list:
         raise StaticError(f"{path.name}: {e}") from None
     out = []
     for run in data.get("runs", []) or []:
+        tags = {r.get("id"): json.dumps(r.get("properties") or {}) for r in (run.get("tool", {}).get("driver", {}).get("rules") or [])}
         for res in run.get("results", []) or []:
             lvl = res.get("level", "warning")
             sev = "error" if lvl == "error" else "warning" if lvl == "warning" else "info"
@@ -82,7 +84,10 @@ def sarif(path: Path, repo: Path) -> list:
             if locs:
                 pl = locs[0].get("physicalLocation", {})
                 loc = f"{pl.get('artifactLocation', {}).get('uri', '?')}:{pl.get('region', {}).get('startLine', '?')}"
-            out.append((sev, res.get("ruleId", ""), loc, (res.get("message") or {}).get("text", "")))
+            text = (res.get("message") or {}).get("text", "")
+            cwe = [f"CWE-{int(n)}" for n in dict.fromkeys(CWE.findall(tags.get(res.get("ruleId"), "")))][:3]
+            text += "".join(f" [{c}]" for c in cwe if c not in text)
+            out.append((sev, res.get("ruleId", ""), loc, text))
     return out
 
 

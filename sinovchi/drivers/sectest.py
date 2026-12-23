@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .. import http
 from ..results import Case
+from ..standards import SAST
 from .anyinput import TEXT_LIMIT, _decode, _each, is_env, is_sample, list_files, rel
 
 PY, JVM, DART, GO, CS, PHP, SWIFT = (".py",), (".java", ".kt", ".kts"), (".dart",), (".go",), (".cs",), (".php",), (".swift",)
@@ -74,7 +75,7 @@ def _limit(found: list, top: int = 10) -> list:
     return out
 
 
-def sast(root) -> tuple:
+def sast(root, seen: set | None = None) -> tuple:
     files, full = list_files(root)
     found, n = [], 0
     for f in files:
@@ -90,12 +91,18 @@ def sast(root) -> tuple:
         if text is None:
             continue
         n += 1
+        if seen is not None:
+            seen.add(ext)
         found += scan_code(text, r, ext)
     return _limit(found), f"kod fayllari: {n}{'' if full else '+ (chegaraga yetdi)'}, qoidalar: {len({r[0] for r in RULES})}", n
 
 
 def check_sast(ctx):
-    return _each(ctx, sast)
+    seen = set()
+    out = _each(ctx, lambda root: sast(root, seen))
+    # faqat shu tillar uchun qoidasi bor bandlar qamralgan hisoblanadi
+    ctx.covers += sorted({SAST[r[0]] for r in RULES if seen & set(r[1])})
+    return out
 
 
 # --- DAST ---
@@ -141,7 +148,8 @@ def dast(base: str, allowed) -> list:
     ver = [f"{h}: {r.headers[h]}" for h in ("server", "x-powered-by") if re.search(r"\d", r.headers.get(h, ""))]
     out.append(case("versiya oshkor emas", "; ".join(ver), "skipped"))
     local = u.hostname in ("localhost", "127.0.0.1", "::1")
-    out.append(case("HTTPS", "stend shifrlanmagan http:// da" if u.scheme == "http" and not local else "", "skipped"))
+    if not local:                                   # shu kompyuterdagi stendda shifrlash tekshirilmaydi
+        out.append(case("HTTPS", "stend shifrlanmagan http:// da" if u.scheme == "http" else "", "skipped"))
     return out
 
 

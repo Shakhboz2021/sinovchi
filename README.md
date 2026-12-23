@@ -106,6 +106,26 @@ Belgilar `~/.config/sinovchi/projects/<nom>.dismissed.json` da, tekshirilayotgan
 `rerun = true` bo'lgan turda yiqilgan testlar bir marta qayta yuritiladi (Flutter'da faqat yiqilgan fayllar);
 ikkinchi urinishda o'tganlari «beqaror» (flaky) deb belgilanadi.
 
+## Standartlar
+Har xavfsizlik topilmasida tan olingan raqam turadi (masalan `CWE-295`, `A07:2025`), hisobotda esa har standartning har bandi:
+muammo topildi, qisman tekshirildi, bu safar tekshirilmadi yoki avtomatik tekshiruv yo'q.
+```bash
+bin/sinovchi standards -p demo          # oxirgi yugurish; --all — hamma bandlar, --json
+```
+| Standart | Versiya | Nima tekshiradi |
+|---|---|---|
+| OWASP Top 10 | 2025 | `sec.sast`, `src.secrets`, `sec.dast`, `be.security`; bandlar CWE'dan OWASP'ning o'z ro'yxati bo'yicha |
+| OWASP API Security Top 10 | 2023 | `be.security` |
+| OWASP MASVS | 2.1.0 | `app.audit`; mobil loyihada `sec.sast` va `src.secrets` ham |
+| WCAG (A, AA) | 2.2 | `web.smoke`, axe-core bilan: A buzilgan — yiqildi, AA — ogohlantirish |
+| CWE Top 25 | 2026 | yuqoridagilarning hammasi |
+| ISO/IEC 25010 | 2023 | tur qaysi sifat xususiyatini tekshirishi |
+
+Bu muvofiqlik sertifikati emas: avtomatik tekshiruv bandning bir qismini ko'radi. SAST faqat qoidasi bor tillarni qamragan hisoblanadi.
+Fayllar: `standards.{uz,ru,en}.html`; `findings.sarif` da `external/cwe/cwe-N` yorliqlari. Tashqi vosita SARIF'idagi CWE ham o'qiladi.
+Plagin `ctx.covers += ["CWE-89"]` va `Case(refs=["CWE-89"])` bilan o'z bandlarini qo'shadi.
+axe-core (MPL-2.0) repo'ga qo'shilmagan, `sinovchi tools install playwright` uni Sinovçi papkasiga o'rnatadi. Ro'yxatlar: `sinovchi/standards.json`.
+
 ## Konfiguratsiya
 ```toml
 [project]

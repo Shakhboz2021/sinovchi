@@ -189,6 +189,12 @@
             "type": "string"
           }
         },
+        "covers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cases": {
           "type": "array",
           "items": {
@@ -227,6 +233,12 @@
         },
         "was": {
           "$ref": "#/$defs/status"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "media": {
           "type": "array",

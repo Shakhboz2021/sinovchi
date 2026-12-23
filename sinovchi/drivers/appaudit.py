@@ -463,6 +463,7 @@ def to_cases(found: list, info: dict, fail_on: str = "error") -> tuple:
 def check(ctx) -> dict:
     """check plagini (plugins/app.toml): [targets] dagi ilovalar (yoki bittasi) auditi."""
     from ..config import APP_TARGETS
+    from ..standards import APP
     names = [ctx.repo] if ctx.repo else [n for n, t in ctx.targets.items() if t["kind"] in APP_TARGETS]
     if not names:
         return {"repo": "_all", "status": "not_applicable", "message": "[targets] da ilova (apk/aab/ipa/ios-app) yo'q"}
@@ -476,6 +477,8 @@ def check(ctx) -> dict:
             msgs.append(f"{n}: xato")
             continue
         got, msg = to_cases(found, info, ctx.fail_on)
+        os_ = "android" if t["kind"] in ("apk", "aab") else "ios"
+        ctx.covers += [r for k, v in APP.items() if k.startswith(os_) or not k.startswith(("android", "ios")) for r in v]
         for c in got:
             c.name = f"{n}: {c.name}" if len(names) > 1 else c.name
             c.classname = f"{n}.{c.classname}"

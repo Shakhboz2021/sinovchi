@@ -47,6 +47,7 @@ class CheckContext:
     repos: dict                # nom → Path ([repos])
     run_dir: Path              # natija papkasi (media/ va h.k. shu yerga)
     cache: dict                # bitta yugurish ichida check'lar uchun umumiy
+    covers: list = field(default_factory=list)   # ko'rib chiqilgan standart bandlari (CWE-89, MASVS-CODE-1 …) — ixtiyoriy
     config: object = None      # ichki Config — shartnoma emas, faqat ichki plaginlar uchun
 
 

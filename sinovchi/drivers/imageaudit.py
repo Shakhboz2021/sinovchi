@@ -71,6 +71,7 @@ def check(ctx):
             p = _docker("image", "inspect", img)
         h = _docker("history", "--no-trunc", "--format", "{{.CreatedBy}}", img)
         got, info = analyse(img, json.loads(p.stdout)[0], h.stdout.splitlines())
+        ctx.covers += ["CWE-250", "CWE-526"] + (["CWE-538"] if h.returncode == 0 else [])
         found += got
         infos.append(info)
     return to_cases(found, "\n".join(infos), ctx.fail_on)
