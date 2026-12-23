@@ -66,7 +66,7 @@ class MapTest(unittest.TestCase):
 
     def test_ac3_manual(self):
         d = as_data(Suite("sec.sast", "_all", "", status="passed", cases=[Case("ma'lumot", "passed")], covers=["CWE-89"]))
-        self.assertEqual([row(d, "owasp", x)["state"] for x in ("A05:2025", "A03:2025", "A09:2025", "A04:2025")], ["clean", "manual", "manual", "off"])
+        self.assertEqual([row(d, "owasp", x)["state"] for x in ("A05:2025", "A03:2025", "A09:2025", "A04:2025")], ["clean", "off", "manual", "off"])
         self.assertEqual(row(d, "iso", "ISO safety")["state"], "manual")
         self.assertFalse(next(s for s in standards.coverage(d) if s["key"] == "masvs")["relevant"])
 

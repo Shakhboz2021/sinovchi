@@ -1,0 +1,11 @@
+[plugin]
+name = "deps"
+api = 1
+description = "Tashqi paketlardagi ma'lum zaifliklar: qulf fayllari → api.osv.dev (faqat paket nomi va versiyasi yuboriladi)"
+module = "sinovchi.drivers.deps"
+
+[checks.deps]
+function = "check"
+
+[kinds_catalog."sec.deps"]
+title = "Xavfsizlik: tashqi paketlar"

@@ -15,7 +15,7 @@ NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 # Steklar va parser'lar plaginlardan keladi (sinovchi.plugins): stacks(), parsers().
 APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
-OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
+OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list, "private": list, "mirrors": list}
 SELECTS = ("unit", "widget", "golden", "all")
 REQUIRES = ("docker", "node_modules")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*")

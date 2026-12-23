@@ -9,7 +9,7 @@ from . import standards
 
 BAD_XML = re.compile("[^\t\n\r -퟿-�\U00010000-\U0010ffff]")
 LOCATED = re.compile(r"^(?P<rule>.+?) @ (?P<path>.+?)(?::(?P<line>\d+))?(?::\d+)?$")
-FINDING_KINDS = re.compile(r"\.(static|audit|secrets|formats|inventory|security|sast|dast|smoke)$")
+FINDING_KINDS = re.compile(r"\.(static|audit|secrets|formats|inventory|security|sast|deps|dast|smoke)$")
 
 
 def _x(s) -> str:

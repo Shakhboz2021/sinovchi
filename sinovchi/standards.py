@@ -25,7 +25,7 @@ OTHER = {"root": "CWE-250", "env-sir": "CWE-526", "tarixda-sir": "CWE-538", "mah
 NOT_SECRET = {"topilmadi", "o'qilmadi"}
 # mobil loyihada manba kodidagi topilma qaysi MASVS bandiga tegishli
 MOBILE = {"CWE-295": "MASVS-NETWORK-1", "CWE-319": "MASVS-NETWORK-1", "CWE-327": "MASVS-CRYPTO-1", "CWE-338": "MASVS-CRYPTO-1",
-          "CWE-749": "MASVS-PLATFORM-2", "CWE-798": "MASVS-STORAGE-1", "CWE-89": "MASVS-CODE-4", "CWE-95": "MASVS-CODE-4"}
+          "CWE-749": "MASVS-PLATFORM-2", "CWE-798": "MASVS-STORAGE-1", "CWE-89": "MASVS-CODE-4", "CWE-95": "MASVS-CODE-4", "CWE-1395": "MASVS-CODE-3"}
 APP = {
     "android.debuggable": ("CWE-489", "MASVS-RESILIENCE-4"), "android.allowBackup": ("MASVS-STORAGE-2",),
     "android.cleartext": ("CWE-319", "MASVS-NETWORK-1"), "android.exported": ("CWE-926", "MASVS-PLATFORM-1"),
@@ -41,7 +41,7 @@ WCAG_AUTO = ("1.1.1", "1.2.1", "1.2.2", "1.3.1", "1.3.4", "1.3.5", "1.4.1", "1.4
              "2.4.1", "2.4.2", "2.4.4", "2.5.3", "2.5.8", "3.1.1", "3.1.2", "3.3.2", "4.1.2")
 ISO = {"functional": ("be.unit", "be.integration", "be.api", "mob.unit", "mob.widget", "mob.e2e", "web.unit", "web.e2e", "web.smoke", "acceptance"),
        "performance": ("be.load",), "compatibility": ("be.api", "mob.contract"), "interaction": ("web.smoke", "mob.i18n", "mob.golden"),
-       "reliability": ("be.load",), "security": ("src.secrets", "sec.sast", "sec.dast", "be.security", "app.audit", "bin.audit", "image.audit"),
+       "reliability": ("be.load",), "security": ("src.secrets", "sec.sast", "sec.deps", "sec.dast", "be.security", "app.audit", "bin.audit", "image.audit"),
        "maintainability": ("be.static", "mob.static", "web.static", "src.formats"), "flexibility": ("image.audit", "bin.audit"), "safety": ()}
 # standart → u tegishli bo'ladigan turlar (bo'sh — har doim)
 NEEDS = {"api": ("be.",), "masvs": ("mob.", "app."), "wcag": ("web.", "sec.dast")}
@@ -95,6 +95,8 @@ def case_refs(kind: str, name: str, classname: str = "", message: str = "") -> l
         return [LEAK.get(rule, "CWE-798")] if rule and rule not in NOT_SECRET else []
     if kb in ("bin.audit", "image.audit"):
         return ["CWE-798"] if rule.startswith("ichida-") else [OTHER[rule]] if rule in OTHER else []
+    if kb == "sec.deps":
+        return ["CWE-1395"] if rule and rule not in ("o'qilmadi", "versiyasi-noma'lum") else []
     if kb == "app.audit":
         return next((list(v) for k, v in APP.items() if re.search(rf"(^|\.){re.escape(k)}(\.|$)", classname)), [])
     if kb == "be.security":
@@ -142,6 +144,7 @@ def _known() -> dict:
                     out[x].append(kind)
     put("sec.sast", SAST.values(), True)
     put("src.secrets", ["CWE-798", *LEAK.values()], True)
+    put("sec.deps", ["CWE-1395"], True)
     put("app.audit", [r for v in APP.values() for r in v])
     put("be.security", [r for _, v in API for r in v])
     put("sec.dast", ["CWE-552", "CWE-497", "CWE-942", "CWE-319", *COOKIE.values()])

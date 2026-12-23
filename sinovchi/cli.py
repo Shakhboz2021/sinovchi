@@ -51,7 +51,7 @@ def cmd_detect(args):
     return 0
 
 
-BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"), ("sec.sast", "sast"))
+BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"), ("sec.sast", "sast"), ("sec.deps", "deps"))
 
 
 def _project_for(args) -> tuple:
@@ -99,7 +99,7 @@ def cmd_test(args):
 def _add_missing(cfg):
     """Eski konfiguratsiyaga keyin paydo bo'lgan tezkor tekshiruvlarni qo'shadi (fayl oxiriga, qolgani o'zgarmaydi)."""
     have = {k.kind for k in cfg.kinds.values()}
-    want = ([("sec.sast", "sast", True)] if cfg.repos else []) + ([("sec.dast", "dast", False)] if cfg.web else [])
+    want = ([("sec.sast", "sast", True), ("sec.deps", "deps", True)] if cfg.repos else []) + ([("sec.dast", "dast", False)] if cfg.web else [])
     new = [w for w in want if w[0] not in have]
     if not new or not cfg.source:
         return cfg

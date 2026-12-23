@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+os.environ.setdefault("SINOVCHI_OFFLINE", "1")      # testlar OSV'ga chiqmaydi
 FAKE = str(FIXTURES / "fake_build.py")
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(FIXTURES))

@@ -61,6 +61,7 @@ WHY = {
     "src.inventory": "Nima borligi va ortiqcha katta fayllar ko'rinadi", "src.formats": "Buzuq JSON, XML, skript yoki rasm ilovani yiqitadi",
     "src.secrets": "Kodda qolgan token, kalit yoki shaxsiy ma'lumot eng tez-tez uchraydigan sizib chiqish",
     "sec.sast": "Kodni yurgizmasdan xavfli naqshlar: TLS, SQL, buyruq, XSS, zaif kripto",
+    "sec.deps": "Tashqi paketlardagi ma'lum zaifliklar va zararli paketlar. Yurganda ochiq paketlarning nomi va versiyasi api.osv.dev ga yuboriladi, kod yuborilmaydi",
     "sec.dast": "Ishlab turgan stendda ochiq qolgan fayllar, cookie va CORS (faqat o'quvchi so'rovlar)",
     "be.security": "Tokensiz kirish (401), rollar (403), birovning ma'lumoti (IDOR)", "app.audit": "Manifest, ruxsatlar, ilova ichidagi sirlar",
     "bin.audit": "Himoya bayroqlari, imzo, ichidagi sirlar", "image.audit": "root, env sirlari, ochiq portlar",
@@ -68,10 +69,10 @@ WHY = {
     "be.api": "Javoblar OpenAPI sxemasiga mosligi",
 }
 GROUP_OF = {"be.api": "api", "mob.contract": "api", "be.load": "performance", "be.security": "security", "app.audit": "security",
-            "bin.audit": "security", "image.audit": "security", "src.secrets": "security", "sec.sast": "security", "sec.dast": "security",
+            "bin.audit": "security", "image.audit": "security", "src.secrets": "security", "sec.sast": "security", "sec.deps": "security", "sec.dast": "security",
             "web.smoke": "ui", "web.e2e": "ui", "mob.widget": "ui", "mob.golden": "ui", "mob.e2e": "ui", "mob.i18n": "ui",
             "src.inventory": "quality", "src.formats": "quality", "be.static": "quality", "mob.static": "quality", "web.static": "quality"}
-QUICK = {"src.inventory", "src.formats", "src.secrets", "sec.sast", "app.audit", "bin.audit"}
+QUICK = {"src.inventory", "src.formats", "src.secrets", "sec.sast", "sec.deps", "app.audit", "bin.audit"}
 
 
 def profile_dir(project: str) -> Path:
@@ -268,9 +269,6 @@ def suggest(cfg, p: dict) -> list:
             need="Dizayner yoki yordamchi ko'radi",
             prompt=head + "Asosiy foydalanuvchi yo'llarini aniqla va har ekranda ko'r: yuklanish/bo'sh/xato holati, tugma va matn tushunarliligi, kontrast, "
                    "klaviatura va ekran o'quvchi, kichik ekran." + login + " Topilmalarni jiddiyligi bo'yicha yoz va eng muhim 3 yo'lga E2E test taklif qil.")
-    if p["locks"]:
-        add("setup.deps", "security", "Kutubxonalardagi zaifliklar (SCA)", f"Qulf fayllari bor: {', '.join(p['locks'][:3])}", "setup",
-            need="osv-scanner yoki npm audit: ular kutubxonalar ro'yxatini tashqi servisga yuboradi, shuning uchun o'zi yurmaydi")
     order = {g: i for i, (g, _) in enumerate(GROUPS)}
     rank = {"ready": 0, "write": 1, "setup": 2}
     out.sort(key=lambda s: (order[s["group"]], rank[s["state"]]))

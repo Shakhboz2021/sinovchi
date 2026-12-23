@@ -69,7 +69,7 @@ def tts_conf() -> dict | None:
 
 # --- ovoz matni ---
 
-SPOKEN = {"src.inventory": "tarkib", "src.secrets": "sirlar", "src.formats": "formatlar", "sec.sast": "kod xavfsizligi",
+SPOKEN = {"src.inventory": "tarkib", "src.secrets": "sirlar", "src.formats": "formatlar", "sec.sast": "kod xavfsizligi", "sec.deps": "tashqi paketlar",
           "sec.dast": "stend xavfsizligi", "be.unit": "backend testlari",
           "be.api": "API shartnomasi", "be.security": "API xavfsizligi", "be.static": "backend kod tahlili",
           "app.audit": "ilova auditi", "bin.audit": "binar fayl auditi", "image.audit": "konteyner obrazi auditi",

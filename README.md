@@ -114,7 +114,7 @@ bin/sinovchi standards -p demo          # oxirgi yugurish; --all — hamma bandl
 ```
 | Standart | Versiya | Nima tekshiradi |
 |---|---|---|
-| OWASP Top 10 | 2025 | `sec.sast`, `src.secrets`, `sec.dast`, `be.security`; bandlar CWE'dan OWASP'ning o'z ro'yxati bo'yicha |
+| OWASP Top 10 | 2025 | `sec.sast`, `sec.deps`, `src.secrets`, `sec.dast`, `be.security`; bandlar CWE'dan OWASP'ning o'z ro'yxati bo'yicha |
 | OWASP API Security Top 10 | 2023 | `be.security` |
 | OWASP MASVS | 2.1.0 | `app.audit`; mobil loyihada `sec.sast` va `src.secrets` ham |
 | WCAG (A, AA) | 2.2 | `web.smoke`, axe-core bilan: A buzilgan — yiqildi, AA — ogohlantirish |
@@ -124,6 +124,23 @@ bin/sinovchi standards -p demo          # oxirgi yugurish; --all — hamma bandl
 Bu muvofiqlik sertifikati emas: avtomatik tekshiruv bandning bir qismini ko'radi. SAST faqat qoidasi bor tillarni qamragan hisoblanadi.
 Fayllar: `standards.{uz,ru,en}.html`; `findings.sarif` da `external/cwe/cwe-N` yorliqlari. Tashqi vosita SARIF'idagi CWE ham o'qiladi.
 Plagin `ctx.covers += ["CWE-89"]` va `Case(refs=["CWE-89"])` bilan o'z bandlarini qo'shadi.
+
+### Tashqi paketlar (`sec.deps`)
+Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq
+versiyalar ochiq [OSV](https://osv.dev) bazasidan so'raladi. CRITICAL, HIGH va zararli paket yiqitadi, qolgani ogohlantirish.
+**Tashqariga faqat ekotizim, paket nomi va versiyasi ketadi**, u ham faqat yugurishda. Ichki reyestr, git, lokal va o'z guruhidagi
+paketlar yuborilmaydi. Yana yashirish yoki o'chirish:
+```toml
+[kinds."sec.deps"]
+driver = "deps"
+repo = ""
+# enabled = false                         # umuman yubormaslik (yoki SINOVCHI_OFFLINE=1)
+[kinds."sec.deps".options]
+private = ["uz.misol.*", "@misol/*"]      # bu nomlar yuborilmaydi
+mirrors = ["nexus.misol.uz"]              # ochiq reyestrning nusxasi: undagi paketlar ochiq deb olinadi
+```
+Versiyasini Spring BOM boshqaradigan Maven paketlari ko'rinmaydi, soni ogohlantirishda aytiladi.
+
 axe-core (MPL-2.0) repo'ga qo'shilmagan, `sinovchi tools install playwright` uni Sinovçi papkasiga o'rnatadi. Ro'yxatlar: `sinovchi/standards.json`.
 
 ## Konfiguratsiya

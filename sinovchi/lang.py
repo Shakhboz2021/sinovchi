@@ -21,7 +21,7 @@ KINDS = {   # tur → (ru, en)
     "web.static": ("Анализ кода сайта", "Web code analysis"), "web.e2e": ("Сценарии в браузере", "Browser scenarios"),
     "web.smoke": ("Страница в браузере", "Page in a browser"), "src.inventory": ("Состав файлов", "File inventory"),
     "src.secrets": ("Секреты и личные данные", "Secrets and personal data"), "src.formats": ("Форматы и синтаксис", "Formats and syntax"),
-    "sec.sast": ("Безопасность кода", "Code security"), "sec.dast": ("Безопасность стенда", "Live site security"),
+    "sec.sast": ("Безопасность кода", "Code security"), "sec.deps": ("Сторонние пакеты", "Third-party packages"), "sec.dast": ("Безопасность стенда", "Live site security"),
     "acceptance": ("Приёмочные сценарии", "Acceptance scenarios"), "regression": ("Регрессия", "Regression"), "manual": ("Ручная проверка", "Manual QA"),
 }
 
@@ -158,6 +158,9 @@ TOPICS = {
     "page": (("Sahifa brauzerda to'g'ri ishlamayapti", "Sahifani shu o'lchamda ochib, xatoni takrorlang va tuzating."),
              ("Страница в браузере работает неправильно", "Откройте её в этом размере, повторите ошибку и исправьте."),
              ("The page does not work correctly in a browser", "Open it at this size, reproduce the error and fix it.")),
+    "deps": (("Tashqi paketda ma'lum zaiflik bor", "Paketni tuzatilgan versiyaga yangilang va testlarni qayta yuriting."),
+             ("В стороннем пакете есть известная уязвимость", "Обновите пакет до исправленной версии и снова запустите тесты."),
+             ("A third-party package has a known vulnerability", "Update the package to the fixed version and run the tests again.")),
     "a11y": (("Sahifadan hamma ham foydalana olmaydi (WCAG)", "Ko'rsatilgan elementni WCAG mezoniga moslang: nom, tavsif, kontrast yoki tuzilma."),
              ("Страницей могут пользоваться не все (WCAG)", "Приведите указанный элемент к критерию WCAG: имя, описание, контраст или структура."),
              ("Not everyone can use the page (WCAG)", "Bring the element shown in line with the WCAG criterion: name, description, contrast or structure.")),
@@ -183,10 +186,10 @@ _RULES = {
     "sign": ("imzosiz", "imzo-buzuq", "adhoc-imzo", "hardened-runtime"),
 }
 RULE_TOPIC = {r: t for t, rs in _RULES.items() for r in rs}
-KIND_TOPIC = {"src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.dast": "webconf",
+KIND_TOPIC = {"src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.deps": "deps", "sec.dast": "webconf",
               "bin.audit": "binary", "image.audit": "image", "app.audit": "app", "web.smoke": "page", "be.api": "api", "be.security": "authz"}
 # xabari vositadan keladigan toifalar: matn asl holida ko'rsatiladi
-RAW = {"static", "test", "api", "authz", "a11y"}
+RAW = {"static", "test", "api", "authz", "a11y", "deps"}
 
 
 def tr(key: str, lang: str, **kw) -> str:
