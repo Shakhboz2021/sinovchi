@@ -96,10 +96,13 @@ def _json_values(text: str, opener: str):
 
 
 def _rel(name: str, repo: Path) -> str:
-    try:
-        return str(Path(name).relative_to(repo))
-    except ValueError:
-        return name
+    """Repo'ga nisbiy yo'l (symlink'lar — masalan macOS'da /var → /private/var — hisobga olinadi)."""
+    for a, b in ((Path(name), repo), (Path(name).resolve(), repo.resolve())):
+        try:
+            return str(a.relative_to(b))
+        except ValueError:
+            continue
+    return name
 
 
 def _msg(s: str) -> str:

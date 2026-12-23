@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from .drivers import golang, node
+from .drivers import dotnet, golang, node, rust, swift
 from .drivers import python as pyt
 
 _SKIP_DIRS = {".git", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods"}
@@ -36,7 +36,8 @@ def _files(root: Path, names, depth=3):
 
 
 GRADLE_FILES = {"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"}
-MARKERS = GRADLE_FILES | {"pom.xml", "pubspec.yaml", "package.json", "go.mod"} | set(pyt.PY_MARKERS)
+MARKERS = GRADLE_FILES | {"pom.xml", "pubspec.yaml", "package.json", "go.mod", "Cargo.toml", "Package.swift"} \
+    | set(pyt.PY_MARKERS)
 
 
 def _new(stack: str) -> dict:
@@ -150,7 +151,11 @@ def _python(repo: Path):
         res["notes"].append("Python: test papkasi (tests/, test/) topilmadi")
     if py != "python3":
         res["notes"].append(f"Python: virtual muhit ishlatiladi — {py}")
-    res["notes"].append("Python: statik tahlil (ruff/mypy) hali qo'llanmaydi")
+    if pyt.uses_ruff(repo):
+        res["kinds"]["be.static"] = {"cmd": [pyt.ruff_bin(repo), "check", "--output-format=json", "--no-cache", "."],
+                                     "parser": "ruff"}
+    else:
+        res["notes"].append("Python: ruff sozlanmagan — statik tahlil qo'shilmadi (mypy hali qo'llanmaydi)")
     return res
 
 
@@ -164,8 +169,23 @@ def _go(repo: Path):
     return d and {"stack": "go", **d}
 
 
+def _rust(repo: Path):
+    d = rust.detect(repo)
+    return d and {"stack": "rust", **d}
+
+
+def _dotnet(repo: Path):
+    d = dotnet.detect(repo)
+    return d and {"stack": "dotnet", **d}
+
+
+def _swift(repo: Path):
+    d = swift.detect(repo)
+    return d and {"stack": "swift", **d}
+
+
 # Tartib muhim: birinchi topilgan — repo'ning asosiy steki; bir xil tur ikkinchi marta chiqsa «tur:stek» bo'ladi.
-DETECTORS = (_gradle, _maven, _flutter, _playwright, _node, _go, _python)
+DETECTORS = (_gradle, _maven, _flutter, _playwright, _node, _go, _rust, _dotnet, _swift, _python)
 
 
 def detect(repo: Path, skip=()) -> dict:
@@ -209,7 +229,8 @@ def projects(root: Path, depth: int = 2) -> list:
         for e in entries:
             if e.name in _SKIP_DIRS or e.name.startswith(".") or e.is_symlink():
                 continue
-            if any((e / m).is_file() for m in MARKERS) or any(e.glob("playwright.config.*")):
+            if any((e / m).is_file() for m in MARKERS) or any(e.glob("playwright.config.*")) \
+                    or any(any(e.glob(g)) for g in dotnet.PROJECT_GLOBS):
                 sub = detect(e, skip=covered)
                 if sub["stacks"]:
                     out.append((str(e.relative_to(root)), sub))

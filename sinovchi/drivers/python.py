@@ -170,3 +170,45 @@ def interpreter(repo: Path) -> str:
         if p.is_file():
             return str(p)
     return "python3"
+
+
+# --- ruff (statik tahlil) ---
+
+def uses_ruff(repo: Path) -> bool:
+    if (repo / "ruff.toml").is_file() or (repo / ".ruff.toml").is_file() or "[tool.ruff" in _text(repo / "pyproject.toml"):
+        return True
+    deps = "\n".join(_text(p) for p in repo.glob("requirements*.txt")) + _text(repo / "pyproject.toml")
+    return bool(re.search(r"(?im)^\s*[\"']?ruff\b", deps))
+
+
+def ruff_bin(repo: Path) -> str:
+    for v in (".venv", "venv"):
+        p = repo / v / "bin" / "ruff"
+        if p.is_file():
+            return str(p)
+    return "ruff"
+
+
+def parse_ruff(text: str, repo: Path) -> list | None:
+    """`ruff check --output-format=json` → [(daraja, qoida, joy, xabar)]; JSON topilmasa None (ruff ishlamadi)."""
+    import json
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"(?m)^[ \t]*\[", text):
+        try:
+            data, _ = dec.raw_decode(text, m.end() - 1)
+        except ValueError:
+            continue
+        if isinstance(data, list) and all(isinstance(x, dict) and "filename" in x for x in data):
+            out = []
+            for x in data:
+                where = str(x["filename"])
+                for a, b in ((Path(where), repo), (Path(where).resolve(), repo.resolve())):
+                    try:
+                        where = str(a.relative_to(b))
+                        break
+                    except ValueError:
+                        continue
+                row = (x.get("location") or {}).get("row", 0)
+                out.append(("error", x.get("code") or "syntax", f"{where}:{row}", str(x.get("message", ""))))
+            return out
+    return None

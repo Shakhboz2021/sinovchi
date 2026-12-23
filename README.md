@@ -98,7 +98,6 @@ env = { PYTHONDONTWRITEBYTECODE = "1" }
 
 Natija `-v` chiqishidan o'qiladi (hisobot fayli yozilmaydi, `__pycache__` va `.pytest_cache` qoldirilmaydi).
 pytest — `pytest.ini`, `conftest.py`, `[tool.pytest…]` yoki bog'liqliklarda `pytest` bo'lsa; repo'da `.venv` bo'lsa, o'sha interpretator.
-Python statik tahlili (ruff/mypy) hali yo'q.
 
 ### Node va Go
 
@@ -120,6 +119,22 @@ requires = ["node_modules"]
 
 `go.mod` — stek `go`: `be.unit` (`go test -json ./...`, parser `go-test`; kompilyatsiya xatosi — paket bo'yicha «error»)
 va `be.static` (`go vet ./...`).
+
+### Rust, .NET, Swift
+
+| Belgi | Tur | Buyruq | Parser |
+|---|---|---|---|
+| `Cargo.toml` | `be.unit` | `cargo test --no-fail-fast` | `cargo` — logdan; kompilyatsiya xatosi crate bo'yicha «error» |
+| `Cargo.toml` | `be.static` | `cargo clippy --all-targets --message-format=json` | `clippy` — logdan |
+| `*.sln`, `*.csproj` | `be.unit` | `dotnet test --logger trx` | `trx` — `**/TestResults/*.trx` |
+| `Package.swift` | `be.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml` | `swift` — JUnit + XCTest log'idan sabab |
+
+`target/`, `TestResults/`, `.build/` `.gitignore` da bo'lmasa — natija «error» (repo'da iz qoldi). `.xcodeproj` (xcodebuild) hali yo'q.
+
+### Python statik tahlili
+
+ruff sozlangan bo'lsa (`ruff.toml`, `[tool.ruff]` yoki bog'liqliklarda) — `be.static`:
+`ruff check --output-format=json --no-cache .` (parser `ruff`; `.venv` dagi ruff afzal). mypy hali yo'q.
 
 ### Bir repo'da bir nechta stek, monorepo
 

@@ -1,0 +1,4 @@
+[
+  {"cell": null, "code": "F401", "end_location": {"column": 10, "row": 1}, "filename": "/work/api/app/main.py", "fix": null, "location": {"column": 8, "row": 1}, "message": "`os` imported but unused", "noqa_row": 1, "url": "https://docs.astral.sh/ruff/rules/unused-import"},
+  {"cell": null, "code": null, "end_location": {"column": 1, "row": 4}, "filename": "/work/api/app/bad.py", "fix": null, "location": {"column": 1, "row": 3}, "message": "SyntaxError: Expected an expression", "noqa_row": null, "url": null}
+]

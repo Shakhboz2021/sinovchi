@@ -17,11 +17,19 @@ from pathlib import Path
 from . import baseline as baseline_mod
 from . import gitguard, junit, paths, report, results
 from .config import STATIC_PARSERS, Config, KindConf
-from .drivers import flutter, golang, node, static
+from .drivers import dotnet, flutter, golang, node, rust, static, swift
 from .drivers import python as pyt
 from .redact import redact
 
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
+
+# Natija logdan o'qiladigan parser'lar: (log matni, repo) → Case'lar ...
+LOG_TESTS = {"unittest": lambda t, r: pyt.parse_unittest(t), "pytest": lambda t, r: pyt.parse_pytest(t),
+             "jest-json": node.parse_jest_json, "go-test": lambda t, r: golang.parse_go_test(t),
+             "cargo": lambda t, r: rust.parse_cargo(t)}
+# ... yoki statik tahlil topilmalari; None — vosita ishlamadi (natija o'qilmadi)
+LOG_FINDINGS = {"eslint": node.parse_eslint, "clippy": lambda t, r: rust.parse_clippy(t), "ruff": pyt.parse_ruff}
+REPORT_TESTS = {"junit": junit.parse_file, "swift": junit.parse_file, "trx": dotnet.parse_trx}   # hisobot fayllaridan Case'lar
 
 
 def _now_iso():
@@ -206,19 +214,14 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
                 c.media = [str(f.relative_to(run_dir)) for d, f in moved if cdir == d or cdir.startswith(d + "/")]
         if moved:
             problems.append(f"golden farq rasmlari: {len(moved)} ta (repo'dan natija papkasiga ko'chirildi)")
-    elif k.parser in ("unittest", "pytest"):
-        text = log.read_text(encoding="utf-8", errors="replace")
-        cases = pyt.parse_unittest(text) if k.parser == "unittest" else pyt.parse_pytest(text)
-    elif k.parser == "jest-json":
-        cases = node.parse_jest_json(log.read_text(encoding="utf-8", errors="replace"), repo.path)
-    elif k.parser == "go-test":
-        cases = golang.parse_go_test(log.read_text(encoding="utf-8", errors="replace"))
+    elif k.parser in LOG_TESTS:
+        cases = LOG_TESTS[k.parser](log.read_text(encoding="utf-8", errors="replace"), repo.path)
     elif k.parser == "dart-analyze":
         findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if findings or code == 0:
             cases, static_msg = static.to_cases(findings, k.fail_on)
-    elif k.parser == "eslint":
-        found = node.parse_eslint(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+    elif k.parser in LOG_FINDINGS:
+        found = LOG_FINDINGS[k.parser](log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if found is not None:
             cases, static_msg = static.to_cases(found, k.fail_on)
     elif k.parser != "exit":
@@ -226,12 +229,12 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
             try:
-                if k.parser == "junit":
-                    cases += junit.parse_file(rp)
+                if k.parser in REPORT_TESTS:
+                    cases += REPORT_TESTS[k.parser](rp)
                 else:
                     findings += static.PARSERS[k.parser](rp, repo.path)
                 parsed_any = True
-            except (junit.JUnitError, static.StaticError, OSError) as e:
+            except (junit.JUnitError, static.StaticError, dotnet.TrxError, OSError) as e:
                 problems.append(f"{rp.name}: {e}")
                 continue
             dest.mkdir(parents=True, exist_ok=True)
@@ -239,6 +242,8 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
             shutil.copyfile(rp, out)
             _redact_file(out)
             suite.reports.append(str(out.relative_to(run_dir)))
+        if k.parser == "swift":
+            swift.enrich(cases, log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if k.parser in STATIC_PARSERS and parsed_any:
             cases, static_msg = static.to_cases(findings, k.fail_on)
     suite.cases = cases
@@ -254,7 +259,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.status = "error"
         what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
         suite.message = f"{what}; chiqish kodi {code}" + (f"; {'; '.join(problems)}" if problems else "")
-    elif k.parser in STATIC_PARSERS + ("dart-analyze", "eslint"):
+    elif k.parser in STATIC_PARSERS + ("dart-analyze",) + tuple(LOG_FINDINGS):
         suite.status = results.suite_status(cases)
         suite.message = "; ".join(filter(None, [static_msg] + problems))
     else:
@@ -359,6 +364,9 @@ EXPECTED = {
     "flutter": ("mob.unit", "mob.widget", "mob.i18n", "mob.static"),
     "python": ("be.unit",),
     "go": ("be.unit", "be.static"),
+    "rust": ("be.unit", "be.static"),
+    "dotnet": ("be.unit",),
+    "swift": ("be.unit",),
 }
 
 
