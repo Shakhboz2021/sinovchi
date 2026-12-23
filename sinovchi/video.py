@@ -17,8 +17,9 @@ import wave
 from base64 import b64encode
 from pathlib import Path
 
-from . import paths, report, results
+from . import handoff, paths, report, results
 from .kinds import title
+from .lang import LANGS, RAW, explain, join, kind_title, tr, verdict
 from .redact import redact
 
 NATIVE = Path(__file__).parent / "native"
@@ -73,76 +74,73 @@ SPOKEN = {"src.inventory": "tarkib", "src.secrets": "sirlar", "src.formats": "fo
           "be.api": "API shartnomasi", "be.security": "API xavfsizligi", "be.static": "backend kod tahlili",
           "app.audit": "ilova auditi", "bin.audit": "binar fayl auditi", "image.audit": "konteyner obrazi auditi",
           "web.smoke": "veb sahifa", "web.unit": "veb testlari", "web.static": "veb kod tahlili",
-          "mob.unit": "mobil testlar", "mob.static": "mobil kod tahlili", "acceptance": "qabul ssenariylari"}
+          "mob.unit": "mobil testlar", "mob.widget": "vidjet testlari", "mob.static": "mobil kod tahlili", "acceptance": "qabul ssenariylari"}
 
 
-def spoken(kind: str) -> str:
-    return SPOKEN.get(kind) or re.sub(r"[^\w' -]+", " ", title(kind)).strip()
+def spoken(kind: str, lang: str = "uz") -> str:
+    if lang == "uz":
+        return SPOKEN.get(kind) or re.sub(r"[^\w' -]+", " ", title(kind)).strip()
+    t = kind_title(kind, lang)
+    return t if t.split()[0].isupper() else t[0].lower() + t[1:]
 
 
-def _join(items: list) -> str:
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " va " + items[-1]
-
-
-def script(data: dict) -> list:
+def script(data: dict, lang: str = "uz") -> list:
     """Slaydlar: [{kind, say, …}]. Faqat haqiqiy natijadan, taxminsiz."""
     s = data["summary"]
-    level, text, _ = report.verdict(data)
+    level = report.verdict(data)[0]
+    text = verdict(level, lang)
     suites = [x for x in data["suites"] if x["kind"] != "regression"]
-    bad = [(x, c) for x in suites for c in x["cases"] if c["status"] in report.BAD]
-    warn = [(x, c) for x in suites for c in x["cases"] if c["status"] == "skipped" and c.get("message")
-            and x["kind"].startswith(("src.", "bin.", "image.", "app.", "web."))]
-    broken = [x for x in suites if x["status"] == "error" and not any(c["status"] in report.BAD for c in x["cases"])]
-    name = data["project"]
-    head = {"yes": "Hammasi joyida, tekshiruvlar to'liq o'tdi.",
-            "conditional": "Yiqilgan tekshiruv yo'q, lekin e'tibor beradigan joylari bor.",
-            "no": "Tuzatish kerak bo'lgan joylar topildi."}[level]
-    if level == "yes" and warn:
-        head = f"Yiqilgan tekshiruv yo'q, {len(warn)} ta ogohlantirish bor."
-    out = [{"kind": "title", "level": level, "name": name, "text": text, "run": data["run_id"],
-            "say": f"{name.replace('-', ' ')} loyihasi tekshirildi. {head}"}]
-    say = f"Jami {s['cases']} ta tekshiruv bajarildi, {s['passed']} tasi o'tdi"
+    bad, warns, broken = handoff.groups(data, report.BAD), handoff.groups(data, ("skipped",)), handoff.broken(data)
+    nwarn = sum(len(g["items"]) for g in warns)
+    soft = level == "yes" and nwarn
+    head = tr("head.warn", lang, n=nwarn) if soft else tr(f"head.{level}", lang)
+    out = [{"kind": "title", "level": level, "name": data["project"], "text": text, "run": data["run_id"],
+            "say": tr("checked", lang, name=data["project"].replace("-", " ")) + " " + head}]
+    say = tr("numbers", lang, all=s["cases"], ok=s["passed"])
     if s["failed"] + s["error"]:
-        say += f", {s['failed'] + s['error']} tasi yiqildi"
+        say += tr("numbers.bad", lang, n=s["failed"] + s["error"])
     if s["skipped"]:
-        say += f", {s['skipped']} tasi o'tkazildi yoki ogohlantirish berdi"
+        say += tr("numbers.skip", lang, n=s["skipped"])
     out.append({"kind": "numbers", "s": s, "say": say + "."})
     kinds = {}
     for x in suites:
         kinds.setdefault(x["kind"], []).append(x["status"])
     rows = [(k, "failed" if any(v in report.BAD for v in st) else st[0]) for k, st in kinds.items()]
-    fell = [spoken(k) for k, st in rows if st == "failed"]
-    say = (f"Muammo shu yo'nalishlarda: {_join(fell[:4])}." if fell else
-           f"{len(rows)} xil tekshiruv o'tkazildi: {_join([spoken(k) for k, _ in rows][:5])}.")
-    out.append({"kind": "kinds", "rows": [(title(k), st) for k, st in rows][:10], "say": say})
+    fell = [spoken(k, lang) for k, st in rows if st == "failed"]
+    if rows:
+        say = (tr("kinds.bad", lang, list=join(fell[:4], lang)) if fell else
+               tr("kinds.ok", lang, n=len(rows), list=join([spoken(k, lang) for k, _ in rows][:5], lang)))
+        out.append({"kind": "kinds", "rows": [(kind_title(k, lang), st) for k, st in rows][:10], "say": say})
     for x in broken[:2]:
-        out.append({"kind": "problem", "tag": title(x["kind"]), "name": "Tekshiruv bajarilmadi", "msg": x.get("message", ""),
-                    "level": "error", "say": f"{spoken(x['kind']).capitalize()} tekshiruvi bajarilmadi. Sababi ekranda."})
-    for i, (x, c) in enumerate(bad[:3]):
-        where = "Birinchi muammo" if i == 0 else ("Ikkinchisi" if i == 1 else "Uchinchisi")
-        out.append({"kind": "problem", "tag": title(x["kind"]), "name": c["name"], "msg": c.get("message", ""), "level": "failed",
-                    "say": f"{where} {spoken(x['kind'])} bo'yicha. Tafsiloti ekranda."})
+        head, _, why = handoff.off_text(x, lang)
+        out.append({"kind": "problem", "tag": kind_title(x["kind"], lang), "name": head, "msg": why, "level": "error",
+                    "say": tr("broken", lang, title=head, kind=spoken(x["kind"], lang))})
+    for n, g in enumerate(bad[:3], 1):
+        title_, todo = explain(g["topic"], lang)
+        i = g["items"][0]
+        if g["topic"] in RAW and i["message"]:
+            msg = i["where"] + "\n" + i["message"]
+        else:
+            msg = "\n".join(x["where"] for x in g["items"][:7]) + (f"\n+{len(g['items']) - 7}" if len(g["items"]) > 7 else "")
+        out.append({"kind": "problem", "tag": join([kind_title(k, lang) for k in g["kinds"][:2]], lang) + f" · {len(g['items'])}", "name": title_,
+                    "msg": msg, "level": "failed", "say": tr("problem", lang, i=n, title=title_, todo=todo)})
     if len(bad) > 3:
-        out[-1]["say"] += f" Yana {len(bad) - 3} ta muammo hisobotda."
-    if warn:
-        out.append({"kind": "list", "head": "Ogohlantirishlar", "items": [f"{c['name']} — {c['message'].splitlines()[0]}" for _, c in warn[:7]], "more": max(0, len(warn) - 7),
-                    "say": f"Bundan tashqari {len(warn)} ta ogohlantirish bor. Ular chiqarishni to'smaydi, lekin ko'rib chiqing."})
+        out[-1]["say"] += " " + tr("more", lang, n=len(bad) - 3)
+    if warns:
+        items = [f"{explain(g['topic'], lang)[0]} · {len(g['items'])}" for g in warns]
+        out.append({"kind": "list", "head": tr("l.warn", lang), "items": items[:7],
+                    "more": tr("l.more", lang, n=len(items) - 7) if len(items) > 7 else "", "say": tr("warn", lang, n=nwarn)})
     shots = [m for x in suites for c in x["cases"] for m in c.get("media", []) if m.lower().endswith(IMG)]
     shots = list(dict.fromkeys(shots))[:3]
     if shots:
-        out.append({"kind": "shots", "shots": shots, "say": "Tekshiruv paytida olingan ekran ko'rinishlari."})
+        out.append({"kind": "shots", "shots": shots, "say": tr("shots", lang)})
     reg = data.get("regression") or {}
     if reg.get("baseline"):
         nf, fx, nt = len(reg.get("new_failures") or []), len(reg.get("fixed") or []), reg.get("new_tests", 0)
-        say = ("Oldingi yugurishga nisbatan " + (f"{nf} ta yangi xato paydo bo'ldi" if nf else "yangi xato yo'q")
-               + (f", {fx} tasi tuzaldi" if fx else "") + (f", {nt} ta yangi test qo'shildi" if nt else "") + ".")
+        say = (tr("reg.new", lang, n=nf) if nf else tr("reg.none", lang)) + (tr("reg.fixed", lang, n=fx) if fx else "") + (
+            tr("reg.tests", lang, n=nt) if nt else "") + "."
         out.append({"kind": "regression", "nf": nf, "fx": fx, "nt": nt, "base": reg["baseline"], "say": say})
-    end = {"yes": "Xulosa: chiqarish mumkin. Yakuniy qaror sizniki.",
-           "conditional": "Xulosa: shartli ravishda chiqarish mumkin. Avval ogohlantirishlar va qamrovni ko'rib chiqing.",
-           "no": "Xulosa: hozircha chiqarmang. Avval yiqilganlarni tuzating, keyin qayta tekshiring."}[level]
-    if level == "yes" and warn:
-        end = "Xulosa: chiqarish mumkin, lekin avval ogohlantirishlarni ko'rib chiqing. Yakuniy qaror sizniki."
-    out.append({"kind": "end", "level": level, "text": text, "say": end})
+    out.append({"kind": "end", "level": level, "text": text, "say": tr("end.warn" if soft else f"end.{level}", lang)})
     return out
 
 
@@ -194,19 +192,22 @@ def _dot(st, big=False) -> str:
     return f"<div class=\"{'big' if big else 'dot'} a\" style=\"background:{COLOR.get(st, '#8b949e')}\">{MARK.get(st, '–')}</div>"
 
 
-def slide_html(sl: dict, run_dir: Path) -> str:
+def slide_html(sl: dict, run_dir: Path, lang: str = "uz") -> str:
+    def t(key, **kw):
+        return _e(tr(key, lang, **kw))
+
     k = sl["kind"]
     if k == "title":
         b = f"{_dot(sl['level'], True)}<h1 class=a>{_e(sl['name'])}</h1><div class='m a'>{_e(sl['text'])}</div><div class='m a'>{_e(sl['run'])}</div>"
     elif k == "numbers":
         s = sl["s"]
-        cells = [("Jami", s["cases"], "#e6edf3"), ("O'tdi", s["passed"], COLOR["passed"]),
-                 ("Yiqildi", s["failed"] + s["error"], COLOR["failed"] if s["failed"] + s["error"] else "#8b949e"),
-                 ("Ogohlantirish, o'tkazilgan", s["skipped"], COLOR["skipped"] if s["skipped"] else "#8b949e")]
-        b = "<h2 class=a>Natija</h2><div class=nums>" + "".join(
-            f"<div class='num a'><b style='color:{c}'>{v}</b><span>{_e(n)}</span></div>" for n, v, c in cells) + "</div>"
+        cells = [(t("l.all"), s["cases"], "#e6edf3"), (t("l.ok"), s["passed"], COLOR["passed"]),
+                 (t("l.bad"), s["failed"] + s["error"], COLOR["failed"] if s["failed"] + s["error"] else "#8b949e"),
+                 (t("l.skip"), s["skipped"], COLOR["skipped"] if s["skipped"] else "#8b949e")]
+        b = f"<h2 class=a>{t('l.result')}</h2><div class=nums>" + "".join(
+            f"<div class='num a'><b style='color:{c}'>{v}</b><span>{n}</span></div>" for n, v, c in cells) + "</div>"
     elif k == "kinds":
-        b = "<h2 class=a>Nimalar tekshirildi</h2><div class=rows>" + "".join(
+        b = f"<h2 class=a>{t('l.kinds')}</h2><div class=rows>" + "".join(
             f"<div class='row a'>{_dot(st).replace(' a', '', 1)}<span>{_e(n)}</span></div>" for n, st in sl["rows"]) + "</div>"
     elif k == "problem":
         lines = [x for x in (sl["msg"] or "").splitlines() if x.strip()]
@@ -217,7 +218,7 @@ def slide_html(sl: dict, run_dir: Path) -> str:
     elif k == "list":
         b = f"<h2 class=a>{_e(sl['head'])}</h2><ul style='padding:0'>" + "".join(
             f"<li class=a><span style='color:{COLOR['skipped']}'>●</span> {_e(x if len(x) <= 80 else x[:79] + "…")}</li>" for x in sl["items"]) + "</ul>" + (
-            f"<div class='m a'>yana {sl['more']} ta — hisobotda</div>" if sl["more"] else "")
+            f"<div class='m a'>{_e(sl['more'])}</div>" if sl["more"] else "")
     elif k == "shots":
         b = "<div class=shots>"
         for m in sl["shots"]:
@@ -227,20 +228,20 @@ def slide_html(sl: dict, run_dir: Path) -> str:
                 b += f"<img class=a src=\"data:image/{mime};base64,{b64encode(f.read_bytes()).decode()}\">"
         b += "</div>"
     elif k == "regression":
-        cells = [("Yangi xato", sl["nf"], COLOR["failed"] if sl["nf"] else COLOR["passed"]), ("Tuzaldi", sl["fx"], "#e6edf3"),
-                 ("Yangi test", sl["nt"], "#e6edf3")]
-        b = "<h2 class=a>Oldingi yugurish bilan</h2><div class=nums>" + "".join(
-            f"<div class='num a'><b style='color:{c}'>{v}</b><span>{_e(n)}</span></div>" for n, v, c in cells) + (
-            f"</div><div class='m a'>baza: {_e(sl['base'])}</div>")
+        cells = [(t("l.newbad"), sl["nf"], COLOR["failed"] if sl["nf"] else COLOR["passed"]), (t("l.fixed"), sl["fx"], "#e6edf3"),
+                 (t("l.newtests"), sl["nt"], "#e6edf3")]
+        b = f"<h2 class=a>{t('l.prev')}</h2><div class=nums>" + "".join(
+            f"<div class='num a'><b style='color:{c}'>{v}</b><span>{n}</span></div>" for n, v, c in cells) + (
+            f"</div><div class='m a'>{t('l.base', x=sl['base'])}</div>")
     else:
-        b = f"{_dot(sl['level'], True)}<h1 class=a style='font-size:76px'>{_e(sl['text'])}</h1><div class='m a'>To'liq hisobot: report.html</div>"
+        b = f"{_dot(sl['level'], True)}<h1 class=a style='font-size:76px'>{_e(sl['text'])}</h1><div class='m a'>{t('l.full')}</div>"
     return f"<section class=slide>{b}</section>"
 
 
-def page(slides: list, run_dir: Path) -> str:
+def page(slides: list, run_dir: Path, lang: str = "uz") -> str:
     subs = json.dumps([s["say"] for s in slides], ensure_ascii=False).replace("<", "\\u003c")
-    return (f"<!doctype html><html lang=uz><meta charset=utf-8><style>{CSS}</style><body>"
-            + "".join(slide_html(s, run_dir) for s in slides)
+    return (f"<!doctype html><html lang={lang}><meta charset=utf-8><style>{CSS}</style><body>"
+            + "".join(slide_html(s, run_dir, lang) for s in slides)
             + f"<div id=sub></div><div id=bar></div><script>window.subs={subs};{JS}</script></body></html>")
 
 
@@ -286,11 +287,34 @@ def encoder() -> Path:
     return out
 
 
-def _voice(slides, tmp: Path, conf: dict, voice: str) -> list:
+SYSTEM_VOICE = {"ru": ("Milena", "ru_RU"), "en": ("Samantha", "en_US")}
+
+
+def system_voice(lang: str) -> str | None:
+    """macOS ovozi (say): tts.toml dagi voice_ru / voice_en, bo'lmasa sukutdagisi — o'rnatilgan bo'lsa."""
+    if not shutil.which("say"):
+        return None
+    try:
+        conf = tomllib.loads(tts_file().read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        conf = {}
+    want, locale = conf.get(f"voice_{lang}") or SYSTEM_VOICE[lang][0], SYSTEM_VOICE[lang][1]
+    have = [x for x in subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout.splitlines() if x.strip()]
+    if any(x.startswith(want) for x in have):
+        return want
+    return next((re.split(r"\s{2,}|\s+[a-z]{2}_[A-Z]{2}", x)[0] for x in have if locale in x), None)
+
+
+def _voice(slides, tmp: Path, conf: dict, voice: str, lang: str = "uz") -> list:
     """Har jumlaga WAV; uzunliklari (sekund)."""
     jobs = [{"text": s["say"], "wav": str(tmp / f"v{i:02d}.wav")} for i, s in enumerate(slides)]
-    _run([conf["python"], "-s", str(NATIVE / "synth.py"), conf["model"], voice], "ovoz sintezi",
-         input=json.dumps(jobs, ensure_ascii=False), timeout=900)
+    if lang == "uz":
+        _run([conf["python"], "-s", str(NATIVE / "synth.py"), conf["model"], voice], "ovoz sintezi",
+             input=json.dumps(jobs, ensure_ascii=False), timeout=900)
+    else:
+        for j in jobs:
+            _run(["say", "-v", voice, "-o", j["wav"], "--file-format=WAVE", "--data-format=LEI16@24000", "-f", "-"], "ovoz sintezi",
+                 input=j["text"], timeout=120)
     out = []
     for j in jobs:
         with wave.open(j["wav"]) as w:
@@ -317,8 +341,33 @@ def _mix(slides, starts, total, tmp: Path) -> Path:
     return out
 
 
-def make(run_dir: Path, voice=None, silent=False, progress=None) -> tuple:
-    """(summary.mp4 yo'li, ogohlantirishlar)."""
+def file_name(lang: str) -> str:
+    return "summary.mp4" if lang == "uz" else f"summary.{lang}.mp4"
+
+
+def make_all(run_dir: Path, langs=LANGS, voice=None, silent=False, progress=None) -> tuple:
+    """Bir nechta tilda parallel: ([mp4], ogohlantirishlar). Hammasi yiqilsa — VideoError."""
+    from concurrent.futures import ThreadPoolExecutor
+    encoder()                                            # bir marta yig'iladi
+    out, notes = [], []
+
+    def one(lang):
+        try:
+            return make(run_dir, voice, silent, (lambda m: progress(f"[{lang}] {m}")) if progress else None, lang)
+        except VideoError as e:
+            return None, [f"{lang}: video tayyorlanmadi — {e}"]
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        for f, n in ex.map(one, langs):
+            notes += n
+            out += [f] if f else []
+    if not out:
+        raise VideoError("; ".join(notes))
+    report.write(results.read(run_dir / "results.json"), run_dir)      # report.html ga videolar qo'shiladi
+    return out, notes
+
+
+def make(run_dir: Path, voice=None, silent=False, progress=None, lang: str = "uz") -> tuple:
+    """(mp4 yo'li, ogohlantirishlar)."""
     from .drivers.accept import playwright_module
     say = progress or (lambda m: None)
     data = results.read(run_dir / "results.json")
@@ -326,20 +375,27 @@ def make(run_dir: Path, voice=None, silent=False, progress=None) -> tuple:
     if not node or not module:
         raise VideoError("Playwright kerak — `sinovchi tools install playwright`")
     enc = encoder()
-    slides, notes = script(data), []
-    conf = None if silent else tts_conf()
-    if not silent and conf is None:
-        notes.append("ovoz yo'q: Gapiring ulanmagan — `sinovchi tools link gapiring --model <papka> --python <python>`")
-    v = voice or (conf or {}).get("voice", "m1")
-    if v not in VOICES:
-        raise VideoError(f"ovoz — {', '.join(VOICES)}")
+    slides, notes = script(data, lang), []
+    conf, v = None, ""
+    if lang == "uz":
+        conf = None if silent else tts_conf()
+        v = voice or (conf or {}).get("voice", "m1")
+        if v not in VOICES:
+            raise VideoError(f"ovoz — {', '.join(VOICES)}")
+        if not silent and conf is None:
+            notes.append("ovoz yo'q: Gapiring ulanmagan — `sinovchi tools link gapiring --model <papka> --python <python>`")
+    elif not silent:
+        v = system_voice(lang)
+        conf = {"system": True} if v else None
+        if not v:
+            notes.append(f"{lang}: ovoz yo'q — macOS sozlamalarida shu til ovozini yuklang")
     with tempfile.TemporaryDirectory(prefix="sinovchi-video-") as t:
         tmp = Path(t)
         lens = None
         if conf:
             say(f"→ ovoz ({len(slides)} jumla)")
             try:
-                lens = _voice(slides, tmp, conf, v)
+                lens = _voice(slides, tmp, conf, v, lang)
             except (VideoError, OSError) as e:
                 notes.append(f"ovoz tayyorlanmadi, video ovozsiz: {e}")
         read = lens or [max(3.0, len(s["say"]) / 14) for s in slides]     # ovozsiz: o'qib ulgurish vaqti
@@ -357,7 +413,7 @@ def make(run_dir: Path, voice=None, silent=False, progress=None) -> tuple:
                 frames.append({"slide": i, "p": f / IN_FRAMES, "total": tt / total, "t": round(tt, 4),
                                "png": str(tmp / f"f{i:02d}-{f:02d}.png")})
         say(f"→ kadrlar ({len(frames)})")
-        (tmp / "page.html").write_text(page(slides, run_dir), encoding="utf-8")
+        (tmp / "page.html").write_text(page(slides, run_dir, lang), encoding="utf-8")
         (tmp / "render.js").write_text(RENDER_JS, encoding="utf-8")
         (tmp / "spec.json").write_text(json.dumps({"module": module, "w": W, "h": H, "page": str(tmp / "page.html"),
                                                    "frames": frames}), encoding="utf-8")
@@ -368,7 +424,6 @@ def make(run_dir: Path, voice=None, silent=False, progress=None) -> tuple:
                                                        "wav": str(wav) if wav else None,
                                                        "frames": [{"png": f["png"], "t": f["t"]} for f in frames]}), encoding="utf-8")
         _run([str(enc), str(tmp / "timeline.json"), str(tmp / "out.mp4")], "mp4 yig'ilmadi", timeout=600)
-        out = run_dir / "summary.mp4"
+        out = run_dir / file_name(lang)
         shutil.move(tmp / "out.mp4", out)
-    report.write(data, run_dir)                          # report.html ga video qo'shiladi
     return out, notes

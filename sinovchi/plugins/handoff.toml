@@ -1,0 +1,8 @@
+[plugin]
+name = "handoff"
+api = 1
+description = "Topshirish: odam uchun summary.{uz,ru,en}.html, yordamchi uchun fix.md"
+module = "sinovchi.handoff"
+
+[exporters.handoff]
+function = "write"

@@ -6,7 +6,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import __version__, baseline, config, detect, paths, report, results
+from . import __version__, baseline, config, detect, handoff, paths, report, results
 from . import run as runner
 from . import scenario as scen
 from . import verify as verify_mod
@@ -151,18 +151,24 @@ def cmd_study(args):
 
 
 def cmd_video(args):
-    return _video(runner.find_run(_cfg(args).name, args.run), args.voice, args.no_voice)
+    from .lang import LANGS
+    langs = [x.strip() for x in args.lang.split(",") if x.strip()] if args.lang else list(LANGS)
+    if not langs or set(langs) - set(LANGS):
+        return _err(f"--lang: {', '.join(LANGS)} (vergul bilan bir nechtasi)")
+    return _video(runner.find_run(_cfg(args).name, args.run), args.voice, args.no_voice, langs)
 
 
-def _video(run_dir, voice=None, silent=False):
+def _video(run_dir, voice=None, silent=False, langs=None):
     from . import video as v
+    from .lang import LANGS
     try:
-        out, notes = v.make(run_dir, voice=voice, silent=silent, progress=lambda m: print(m, flush=True))
+        out, notes = v.make_all(run_dir, langs or LANGS, voice, silent, progress=lambda m: print(m, flush=True))
     except v.VideoError as e:
         return _err(f"video tayyorlanmadi: {e}")
     for n in notes:
         print(f"⚠️ {n}")
-    print(f"Video: {out}")
+    for f in out:
+        print(f"Video: {f}")
     return 0
 
 
@@ -334,6 +340,8 @@ def cmd_run(args):
         print("\n".join(_summary_lines(data)))
         print(f"\nChiqarish mumkinmi: {report.verdict(data)[1]}")
         print(f"Hisobot: {run_dir / 'report.html'}")
+        print(f"Odam uchun: {run_dir / 'summary.uz.html'} (ru, en ham bor)")
+        print(f"Yordamchi uchun: {run_dir / 'fix.md'}")
         if args.video:
             _video(run_dir)
     removed = runner.clean(cfg.name, cfg.keep_runs)
@@ -432,6 +440,7 @@ def cmd_report(args):
     data = results.read(d / "results.json")
     if not (d / "report.html").is_file() or args.rebuild:
         report.write(data, d)
+        handoff.write(data, d)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     elif args.md:
@@ -647,7 +656,8 @@ def build_parser():
 
     sp = with_cfg(sub.add_parser("video", help="yugurishning ovozli video xulosasi (summary.mp4)"))
     sp.add_argument("run", nargs="?", default="latest")
-    sp.add_argument("--voice", help="m1 yoki f1")
+    sp.add_argument("--lang", help="uz,ru,en dan (sukut: uchalasi)")
+    sp.add_argument("--voice", help="o'zbekcha ovoz: m1 yoki f1")
     sp.add_argument("--no-voice", action="store_true", help="ovozsiz")
     sp.set_defaults(fn=cmd_video)
 

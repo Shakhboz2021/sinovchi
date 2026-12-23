@@ -60,10 +60,21 @@ hech qayerga yubormaydi. Loyihada test yo'qligi fayl nomi bo'yicha taxmin qilina
 - `sec.dast` — web stendga faqat GET: ochiq `.git`/`.env`/actuator, CORS, cookie bayroqlari. Faqat `allowed_hosts`, sukut bo'yicha o'chiq.
 - API uchun DAST (401/403/IDOR) — `be.security`.
 
+### Natijani topshirish
+
+Har yugurish papkasida ikki xil tayyor hisobot bo'ladi:
+
+- `summary.uz.html`, `summary.ru.html`, `summary.en.html` — **odam uchun**: nima topildi, nima qilish kerak, qayerda. Bitta faylning o'zi yetarli.
+- `fix.md` — **kod yordamchisi uchun**: guruhlangan muammolar (fayl:qator, xabar), qoidalar, qayta tekshirish buyruqlari.
+
+To'liq texnik ma'lumot — `report.html` va `results.json`. Hech narsa avtomatik yuborilmaydi.
+
 ### Ovozli video xulosa
 
-`sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) → `summary.mp4`: 30–60 soniyalik o'zbekcha xulosa. Slaydlarni
-Playwright chizadi, ovoz — Gapiring v2 (gapi.uz; kod MIT, model CC BY 4.0), hammasi shu kompyuterda. mp4 yig'ish — faqat macOS.
+`sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) uch tilda video yasaydi: `summary.mp4` (uz), `summary.ru.mp4`,
+`summary.en.mp4`; bittasi kerak bo'lsa — `--lang ru`. Slaydlarni Playwright chizadi, ovoz: o'zbekcha — Gapiring v2 (gapi.uz; kod MIT,
+model CC BY 4.0), ruscha va inglizcha — macOS ovozlari (`tts.toml` da `voice_ru`, `voice_en` bilan almashtiriladi). Hammasi shu
+kompyuterda. mp4 yig'ish — faqat macOS.
 
 ```bash
 sinovchi tools install playwright
