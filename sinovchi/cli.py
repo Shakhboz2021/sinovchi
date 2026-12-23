@@ -61,16 +61,24 @@ def cmd_test(args):
         first = tg.classify(args.things[0], args.as_kind)
     except tg.TargetError as e:
         return _err(str(e))
-    args.name = _slug(args.name or first.name)
-    args.output, args.force = None, False
-    cfg_file = paths.project_config(args.name)
-    if cfg_file.exists():
-        old = config.load(cfg_file)
-        known = {str(r.path) for r in old.repos.values()} | {r.origin for r in old.repos.values()} \
+    loc = first.location.rstrip("/") if first.kind == "web" else first.location
+
+    def holds(f):                                        # shu narsa uchun oldin yaratilgan konfiguratsiyami
+        old = config.load(f)
+        return loc in {str(r.path) for r in old.repos.values()} | {r.origin for r in old.repos.values()} \
             | {t.location for t in old.targets.values()} | {old.web.base_url if old.web else "", old.api.spec if old.api else ""}
-        loc = first.location.rstrip("/") if first.kind == "web" else first.location
-        if loc not in known:
-            return _err(f"«{args.name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
+
+    name, n = _slug(args.name or first.name), 1
+    base = name
+    cfg_file = paths.project_config(name)
+    while cfg_file.exists() and not holds(cfg_file):
+        if args.name:
+            return _err(f"«{name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
+        n += 1
+        name = f"{base[:37]}-{n}"
+        cfg_file = paths.project_config(name)
+    args.name, args.output, args.force = name, None, False
+    if cfg_file.exists():
         print(f"Loyiha bor: {cfg_file}")
     else:
         code = cmd_init(args)

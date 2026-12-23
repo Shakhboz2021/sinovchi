@@ -76,6 +76,14 @@ class AnyInputTest(TmpHome):
         self.assertEqual(len(runner.list_runs("p")), 2)
         self.assertEqual(sh_main("test", str(self.tmp / "b"), "--name", "p")[0], 2)
 
+    def test_same_file_name_gets_next_project_name(self):
+        for n in "ab":
+            (self.tmp / n).mkdir()
+            (self.tmp / n / "x.json").write_text("{}")
+        for n in "aba":
+            self.assertEqual(sh_main("test", str(self.tmp / n / "x.json"))[0], 0)
+        self.assertEqual((len(runner.list_runs("x-json")), len(runner.list_runs("x-json-2"))), (2, 1))
+
     def test_ac2_secret_found_value_never_written(self):
         repo = git_repo(self.tmp / "r")
         (repo / "conf.py").write_text(f"x = 1\ntoken = '{GH}'\n")
