@@ -8,7 +8,12 @@ from pathlib import Path
 
 from helpers import FAKE, FIXTURES, ROOT, TmpHome, git_repo
 
-sys.path.insert(0, str(ROOT / "adapters" / "loyihachi"))
+import unittest  # noqa: E402
+
+ADAPTER = ROOT / "adapters" / "loyihachi"
+if not ADAPTER.is_dir():  # yadro adaptersiz tarqatilgan nusxa — bu testlar taalluqli emas
+    raise unittest.SkipTest("adapters/loyihachi yo'q")
+sys.path.insert(0, str(ADAPTER))
 import adapter  # noqa: E402
 
 from sinovchi import config, paths  # noqa: E402
@@ -295,3 +300,19 @@ class AdapterVerifyTest(AdapterBase):
         self.assertTrue(any("Ssenariysiz AC: AC1, AC2" in x for x in self.out))
         self.assertEqual(self.main("scenario", "init"), 0)
         self.assertEqual(self.main("scenario", "check"), 0)
+
+
+class AdapterAuditTest(unittest.TestCase):
+    def test_rows_and_backlog(self):
+        data = {"suites": [{"kind": "app.audit", "repo": "_all", "status": "failed", "message": "", "cases": [
+            {"name": "[yuqori] Debug", "status": "failed"}, {"name": "[o'rta] Backup", "status": "failed"},
+            {"name": "[past] http", "status": "skipped"}, {"name": "ilova ma'lumoti", "status": "passed"}]}]}
+        rows = adapter.rows_for(data, False, None)
+        self.assertEqual(rows[0][:3], ("_all", "Ilova auditi", "fail"))
+        items = adapter.backlog_items(data)
+        self.assertEqual([i[0] for i in items], ["yuqori", "o'rta"])
+        self.assertEqual(items[0][2], "")
+
+
+if __name__ == "__main__":
+    unittest.main()

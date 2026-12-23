@@ -314,21 +314,3 @@ class AuditWiringTest(unittest.TestCase):
         cfg = config.parse(tomllib.loads(out.read_text()))
         self.assertEqual(cfg.kinds["app.audit"].driver, "audit")
         self.assertEqual(cfg.targets["sinov"].kind, "apk")
-
-
-class AdapterAuditTest(unittest.TestCase):
-    def test_rows_and_backlog(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters" / "loyihachi"))
-        import adapter
-        data = {"suites": [{"kind": "app.audit", "repo": "_all", "status": "failed", "message": "", "cases": [
-            {"name": "[yuqori] Debug", "status": "failed"}, {"name": "[o'rta] Backup", "status": "failed"},
-            {"name": "[past] http", "status": "skipped"}, {"name": "ilova ma'lumoti", "status": "passed"}]}]}
-        rows = adapter.rows_for(data, False, None)
-        self.assertEqual(rows[0][:3], ("_all", "Ilova auditi", "fail"))
-        items = adapter.backlog_items(data)
-        self.assertEqual([i[0] for i in items], ["yuqori", "o'rta"])
-        self.assertEqual(items[0][2], "")
-
-
-if __name__ == "__main__":
-    unittest.main()

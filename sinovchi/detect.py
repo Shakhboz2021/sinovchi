@@ -219,3 +219,35 @@ def projects(root: Path, depth: int = 2) -> list:
 
     walk(root, 1)
     return out
+
+
+def free_id(kid: str, key: str, kinds: dict) -> str:
+    """Bir tur bir nechta repo'da: ikkinchisi «tur:repo» (detect bergan «tur:stek» bo'lsa — «tur:repo-stek»)."""
+    if kid not in kinds:
+        return kid
+    base, _, extra = kid.partition(":")
+    label = (f"{key}-{extra}" if extra else key)[:40]
+    new, n = f"{base}:{label}", 2
+    while new in kinds:
+        new, n = f"{base}:{label[:37]}-{n}", n + 1
+    return new
+
+
+def add_kinds(kinds: dict, d: dict, key: str):
+    """detect() natijasidagi turlarni konfiguratsiyaning [kinds] lug'atiga `key` repo'si uchun qo'shadi."""
+    for kid, k in d["kinds"].items():
+        kid = free_id(kid, key, kinds)
+        entry = {"repo": key}
+        if k.get("driver"):
+            entry["driver"] = k["driver"]
+        else:
+            entry["cmd"] = k["cmd"]
+            if k.get("reports"):
+                entry["reports"] = k["reports"]
+            entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
+        for opt in ("rerun", "requires", "env"):
+            if k.get(opt):
+                entry[opt] = k[opt]
+        if k.get("enabled") is False:
+            entry["enabled"] = False
+        kinds[kid] = entry

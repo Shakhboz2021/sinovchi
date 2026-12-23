@@ -14,16 +14,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from datetime import datetime
 from pathlib import Path
 
-from sinovchi import config, detect, paths, report, results
-from sinovchi import run as runner
-from sinovchi import scenario as scen
-from sinovchi import verify as verify_mod
-from sinovchi.kinds import title
-from sinovchi.redact import redact
+from sinovchi import api  # faqat ochiq API: yadroning ichki modullari erkin o'zgaradi
 
 PLUGIN = "qa"
 
@@ -84,9 +78,8 @@ def plugin_dir(ctx) -> Path:
 # --- konfiguratsiya ---
 
 def build_config(ctx) -> dict:
-    """LOYIHACHI_REPOS + detect → sinovchi konfiguratsiyasi (repo kalitlari Loyihaçi'nikidek)."""
-    data = {"project": {"name": ctx["slug"]}, "repos": {}, "kinds": {}}
-    used = set()
+    """LOYIHACHI_REPOS + Sinovçi aniqlashi → konfiguratsiya (repo kalitlari Loyihaçi'nikidek)."""
+    repos, used = {}, set()
     for key, info in ctx["repos"].items():
         path = Path(info.get("path", "")) if isinstance(info, dict) else Path(str(info))
         if not path.is_absolute():
@@ -95,42 +88,16 @@ def build_config(ctx) -> dict:
         while safe in used:
             safe += "-2"
         used.add(safe)
-        d = detect.detect(path)
-        data["repos"][safe] = {"path": str(path), "stack": d["stack"]}
-        for kid, k in d["kinds"].items():
-            if kid in data["kinds"]:
-                continue
-            entry = {"repo": safe}
-            if k.get("driver"):
-                entry["driver"] = k["driver"]
-            else:
-                entry["cmd"] = k["cmd"]
-                if k.get("reports"):
-                    entry["reports"] = k["reports"]
-                entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
-            for opt in ("env", "requires"):
-                if k.get(opt):
-                    entry[opt] = k[opt]
-            if k.get("rerun"):
-                entry["rerun"] = True
-            if k.get("enabled") is False:
-                entry["enabled"] = False
-            data["kinds"][kid] = entry
-    data["retention"] = {"keep_runs": 50, "keep_reports": 10}
-    data["safety"] = {"allowed_hosts": list(config.DEFAULT_HOSTS)}
-    return data
+        repos[safe] = path
+    return api.propose_config(ctx["slug"], repos)
 
 
 def ensure_config(ctx, force=False, out=print) -> Path:
-    target = paths.project_config(ctx["slug"])
+    target = api.config_path(ctx["slug"])
     if target.exists() and not force:
         return target
-    data = build_config(ctx)
-    text = ("# sinovchi konfiguratsiyasi — `loyihachi qa init` LOYIHACHI_REPOS dan yaratdi; qo'lda tahrirlash mumkin\n"
-            + config.dumps(data))
-    config.parse(tomllib.loads(text))
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    api.write_config(build_config(ctx), target,
+                     "sinovchi konfiguratsiyasi — `loyihachi qa init` LOYIHACHI_REPOS dan yaratdi; qo'lda tahrirlash mumkin")
     out(f"Konfiguratsiya yozildi: {target}")
     return target
 
@@ -164,7 +131,7 @@ def _q(a: str) -> str:
 
 
 def _note(text: str) -> str:
-    t = redact(re.sub(r"\s+", " ", text or "")).replace("|", "¦").strip()
+    t = api.redact(re.sub(r"\s+", " ", text or "")).replace("|", "¦").strip()
     return t if len(t) <= NOTE_LIMIT else t[:NOTE_LIMIT - 1] + "…"
 
 
@@ -181,7 +148,7 @@ def rows_for(data: dict, full_run: bool, report_href: str | None) -> list:
         ok = sum(1 for c in cases if c["status"] in ("passed", "flaky"))
         flaky = sum(1 for c in cases if c["status"] == "flaky")
         st = s["status"]
-        if s["kind"] == verify_mod.KIND and cases:
+        if s["kind"] == api.ACCEPTANCE_KIND and cases:
             bad = [c["name"].split(" — ")[0] for c in cases if c["status"] != "passed"]
             res = "pass" if not bad else "fail"
             note = f"AC {ok}/{len(cases)}" + (": " + ", ".join(bad) + " o'tmadi" if bad else "")
@@ -241,8 +208,8 @@ def backlog_items(data: dict) -> list:
                 if c["status"] == "failed":
                     sev = "yuqori" if "[yuqori]" in c["name"] else "o'rta"
                     items.append((sev, f"Ilova auditi: {c['name']}", "" if s["repo"] == "_all" else s["repo"]))
-        if s["status"] == "error" and s["kind"] not in ("regression", verify_mod.KIND):
-            items.append(("o'rta", f"Sinovçi: {title(s['kind'])} ({s['repo']}) bajarilmadi", s["repo"]))
+        if s["status"] == "error" and s["kind"] not in ("regression", api.ACCEPTANCE_KIND):
+            items.append(("o'rta", f"Sinovçi: {api.kind_title(s['kind'])} ({s['repo']}) bajarilmadi", s["repo"]))
     for label in (data.get("regression") or {}).get("new_failures", []):
         items.append(("o'rta", f"Regressiya: {label}", label.split(" · ")[1] if " · " in label else ""))
     seen, uniq = set(), []
@@ -306,7 +273,7 @@ def copy_report(ctx, run_dir: Path, data: dict, keep: int) -> str:
                     kept.append(m)
             c["media"] = kept
     (dest / "results.json").write_text(json.dumps(copy, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (dest / "report.html").write_text(report.html_page(copy), encoding="utf-8")
+    (dest / "report.html").write_text(api.render_html(copy), encoding="utf-8")
     old = sorted(p.name for p in base.iterdir() if p.is_dir())
     for name in old[:-keep] if keep > 0 else []:
         shutil.rmtree(base / name, ignore_errors=True)
@@ -314,7 +281,7 @@ def copy_report(ctx, run_dir: Path, data: dict, keep: int) -> str:
 
 
 def accept_card(data: dict) -> list:
-    acc = next((s for s in data["suites"] if s["kind"] == verify_mod.KIND), None)
+    acc = next((s for s in data["suites"] if s["kind"] == api.ACCEPTANCE_KIND), None)
     if not acc or not acc["cases"]:
         return []
     ok = sum(1 for c in acc["cases"] if c["status"] == "passed")
@@ -322,7 +289,7 @@ def accept_card(data: dict) -> list:
 
 
 def status_doc(data: dict, report_href: str) -> dict:
-    level, text, _ = report.verdict(data)
+    level, text, _ = api.verdict(data)
     s = data["summary"]
     ok = s["passed"] + s["flaky"]
     sec = sum(1 for su in data["suites"] if su["kind"] == "be.security"
@@ -333,8 +300,8 @@ def status_doc(data: dict, report_href: str) -> dict:
     for su in data["suites"][:500]:
         n = len(su["cases"])
         p = sum(1 for c in su["cases"] if c["status"] in ("passed", "flaky"))
-        rows.append([title(su["kind"]), su["repo"],
-                     {"text": report.WORD[su["status"]], "tone": TONE[su["status"]]}, f"{p}/{n}",
+        rows.append([api.kind_title(su["kind"]), su["repo"],
+                     {"text": api.STATUS_WORD[su["status"]], "tone": TONE[su["status"]]}, f"{p}/{n}",
                      _note(su.get("message") or "")])
     return {
         "schema": 1,
@@ -398,12 +365,12 @@ def publish(ctx, cfg, run_dir: Path, data: dict, spec, full_run, dry_run=False, 
 
 
 def cmd_run(args, ctx, out):
-    cfg = config.load(ensure_config(ctx, out=out))
+    cfg = api.load_config(ensure_config(ctx, out=out))
     spec = args.spec or ctx["spec"]
     prog = None if args.quiet else (lambda m: out(m))
-    _, run_dir, data = runner.run(cfg, args.kind, None, progress=prog)
+    run_dir, data = api.run(cfg, args.kind, progress=prog)
     out("")
-    out(f"Chiqarish mumkinmi: {report.verdict(data)[1]}")
+    out(f"Chiqarish mumkinmi: {api.verdict(data)[1]}")
     out(f"Hisobot: {run_dir / 'report.html'}")
     pub = publish(ctx, cfg, run_dir, data, spec, full_run=not args.kind, dry_run=args.dry_run,
                   backlog=not args.no_backlog, out=out)
@@ -413,10 +380,10 @@ def cmd_run(args, ctx, out):
 
 
 def cmd_publish(args, ctx, out):
-    cfg = config.load(ensure_config(ctx, out=out))
-    run_dir = runner.find_run(cfg.name, args.run)
-    data = results.read(run_dir / "results.json")
-    full = {s["kind"] for s in data["suites"]} >= {k.id for k in cfg.kinds.values() if k.enabled}
+    cfg = api.load_config(ensure_config(ctx, out=out))
+    run_dir = api.find_run(cfg.name, args.run)
+    data = api.read_results(run_dir)
+    full = {s["kind"] for s in data["suites"]} >= {k.kind for k in cfg.kinds.values() if k.enabled}
     return publish(ctx, cfg, run_dir, data, args.spec or ctx["spec"], full_run=full, dry_run=args.dry_run,
                    backlog=not args.no_backlog, out=out)
 
@@ -434,19 +401,19 @@ def spec_file(ctx, spec: str | None) -> Path:
 
 
 def cmd_verify(args, ctx, out):
-    cfg = config.load(ensure_config(ctx, out=out))
+    cfg = api.load_config(ensure_config(ctx, out=out))
     spec = args.spec or ctx["spec"]
     sf = spec_file(ctx, spec)
-    sdir = verify_mod.scenarios_dir(cfg.name, spec)
+    sdir = api.scenarios_dir(cfg.name, spec)
     prog = None if args.quiet else (lambda m: out(m))
-    _, run_dir, data = verify_mod.verify(cfg, sf, sdir, regression=not args.no_regression, progress=prog)
-    acc = next(s for s in data["suites"] if s["kind"] == verify_mod.KIND)
+    run_dir, data = api.verify(cfg, sf, sdir, regression=not args.no_regression, progress=prog)
+    acc = next(s for s in data["suites"] if s["kind"] == api.ACCEPTANCE_KIND)
     out("")
     for c in acc["cases"]:
         out(f"{'✅' if c['status'] == 'passed' else ('❌' if c['status'] == 'failed' else '⚠️')} {c['name']}")
         if c["status"] != "passed" and c.get("message"):
             out("   " + c["message"].splitlines()[0])
-    out(f"Chiqarish mumkinmi: {report.verdict(data)[1]}")
+    out(f"Chiqarish mumkinmi: {api.verdict(data)[1]}")
     out(f"Hisobot: {run_dir / 'report.html'}")
     pub = publish(ctx, cfg, run_dir, data, spec, full_run=False, dry_run=args.dry_run,
                   backlog=not args.no_backlog, out=out)
@@ -456,24 +423,24 @@ def cmd_verify(args, ctx, out):
 
 
 def cmd_scenario(args, ctx, out):
-    cfg = config.load(ensure_config(ctx, out=out))
+    cfg = api.load_config(ensure_config(ctx, out=out))
     spec = args.spec or ctx["spec"]
     sf = spec_file(ctx, spec)
-    sdir = verify_mod.scenarios_dir(cfg.name, spec)
+    sdir = api.scenarios_dir(cfg.name, spec)
     if args.action == "init":
-        made = verify_mod.init_scenarios(sf, sdir, args.type)
+        made = api.init_scenarios(sf, sdir, args.type)
         out(f"Papka: {sdir}")
         for f in made:
             out(f"  + {f.name}")
         out(f"Yangi qoralama: {len(made)} ta")
         return 0
     try:
-        have = {s.ac for s in scen.load_dir(sdir)}
-    except scen.ScenarioError as e:
+        have = {s.ac for s in api.load_scenarios(sdir)}
+    except api.ScenarioError as e:
         raise AdapterError(str(e)) from None
     out(f"Papka: {sdir}")
     missing = []
-    for ac, text in scen.spec_acs(sf):
+    for ac, text in api.spec_acs(sf):
         out(f"  {'✅' if ac in have else '— '} {ac}: {text[:100]}")
         if ac not in have:
             missing.append(ac)
@@ -483,12 +450,12 @@ def cmd_scenario(args, ctx, out):
 
 
 def cmd_init(args, ctx, out):
-    p = paths.project_config(ctx["slug"])
+    p = api.config_path(ctx["slug"])
     if p.exists() and not args.force:
         out(f"Konfiguratsiya bor: {p} (--force bilan qayta yaratiladi)")
         return 0
     ensure_config(ctx, force=True, out=out)
-    cfg = config.load(p)
+    cfg = api.load_config(p)
     out(f"Turlar: {', '.join(cfg.kinds) or 'yo‘q'}")
     out("API va xavfsizlik tekshiruvlari uchun [api] va [security] bo'limlarini qo'lda qo'shing (README).")
     return 0
@@ -549,6 +516,6 @@ def main(argv=None, out=print) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.fn(args, env_ctx(), out)
-    except (AdapterError, config.ConfigError, FileNotFoundError) as e:
+    except (AdapterError, api.ConfigError, FileNotFoundError) as e:
         print(f"loyihachi qa: {e}", file=sys.stderr)
         return 2

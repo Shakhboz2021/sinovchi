@@ -51,37 +51,6 @@ def cmd_detect(args):
     return 0
 
 
-def _free_id(kid: str, key: str, kinds: dict) -> str:
-    """Bir tur bir nechta repo'da: ikkinchisi «tur:repo» (detect bergan «tur:stek» bo'lsa — «tur:repo-stek»)."""
-    if kid not in kinds:
-        return kid
-    base, _, extra = kid.partition(":")
-    label = (f"{key}-{extra}" if extra else key)[:40]
-    new, n = f"{base}:{label}", 2
-    while new in kinds:
-        new, n = f"{base}:{label[:37]}-{n}", n + 1
-    return new
-
-
-def _kind_entries(d: dict, key: str, kinds: dict):
-    for kid, k in d["kinds"].items():
-        kid = _free_id(kid, key, kinds)
-        entry = {"repo": key}
-        if k.get("driver"):
-            entry["driver"] = k["driver"]
-        else:
-            entry["cmd"] = k["cmd"]
-            if k.get("reports"):
-                entry["reports"] = k["reports"]
-            entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
-        for opt in ("rerun", "requires", "env"):
-            if k.get(opt):
-                entry[opt] = k[opt]
-        if k.get("enabled") is False:
-            entry["enabled"] = False
-        kinds[kid] = entry
-
-
 def cmd_init(args):
     from urllib.parse import urlsplit
     from . import targets as tg
@@ -128,7 +97,7 @@ def cmd_init(args):
                     if args.ref and it.kind == "git":
                         repo["ref"] = args.ref
                 data["repos"][key] = repo
-                _kind_entries(d, key, data["kinds"])
+                detect.add_kinds(data["kinds"], d, key)
                 if rel:
                     print(f"  {rel}: {', '.join(d['stacks'])}")
                 for n in d["notes"]:
