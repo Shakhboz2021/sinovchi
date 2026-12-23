@@ -51,16 +51,16 @@ def cmd_detect(args):
     return 0
 
 
-BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"))
+BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"), ("sec.sast", "sast"))
 
 
-def cmd_test(args):
-    """Bir buyruqda: turini aniqlash → konfiguratsiya → yugurish → hisobot (va --video)."""
+def _project_for(args) -> tuple:
+    """(konfiguratsiya fayli, xato kodi): shu narsaning loyihasi bo'lsa — o'sha, bo'lmasa `init`."""
     from . import targets as tg
     try:
         first = tg.classify(args.things[0], args.as_kind)
     except tg.TargetError as e:
-        return _err(str(e))
+        return None, _err(str(e))
     loc = first.location.rstrip("/") if first.kind == "web" else first.location
 
     def holds(f):                                        # shu narsa uchun oldin yaratilgan konfiguratsiyami
@@ -73,22 +73,81 @@ def cmd_test(args):
     cfg_file = paths.project_config(name)
     while cfg_file.exists() and not holds(cfg_file):
         if args.name:
-            return _err(f"«{name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
+            return None, _err(f"«{name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
         n += 1
         name = f"{base[:37]}-{n}"
         cfg_file = paths.project_config(name)
     args.name, args.output, args.force = name, None, False
     if cfg_file.exists():
         print(f"Loyiha bor: {cfg_file}")
-    else:
-        code = cmd_init(args)
-        if code:
-            return code
+        return cfg_file, 0
+    return cfg_file, cmd_init(args)
+
+
+def cmd_test(args):
+    """Bir buyruqda: turini aniqlash → konfiguratsiya → yugurish → hisobot (va --video)."""
+    cfg_file, code = _project_for(args)
+    if code:
+        return code
     args.config, args.project = str(cfg_file), None
     args.kind = args.repo = args.baseline = None
     args.json = args.quiet = False
     print()
     return cmd_run(args)
+
+
+def _add_missing(cfg):
+    """Eski konfiguratsiyaga keyin paydo bo'lgan tezkor tekshiruvlarni qo'shadi (fayl oxiriga, qolgani o'zgarmaydi)."""
+    have = {k.kind for k in cfg.kinds.values()}
+    want = ([("sec.sast", "sast", True)] if cfg.repos else []) + ([("sec.dast", "dast", False)] if cfg.web else [])
+    new = [w for w in want if w[0] not in have]
+    if not new or not cfg.source:
+        return cfg
+    text = cfg.source.read_text(encoding="utf-8").rstrip("\n") + "\n"
+    for kid, driver, on in new:
+        text += f'\n[kinds."{kid}"]\nrepo = ""\ndriver = "{driver}"\n' + ("" if on else "enabled = false\n")
+    config.parse(tomllib.loads(text))
+    cfg.source.write_text(text, encoding="utf-8")
+    return config.load(cfg.source)
+
+
+STATE = {"ready": "✅ hozir yuradi", "setup": "🔧 kerak", "write": "✍️ test yozish kerak"}
+
+
+def cmd_study(args):
+    """O'rganish: konfiguratsiya + profil + kontekst + takliflar. Hech narsa yuritilmaydi."""
+    from . import study
+    if args.things:
+        cfg_file, code = _project_for(args)
+        if code:
+            return code
+        cfg = config.load(cfg_file)
+    else:
+        cfg = _cfg(args)
+    data, d = study.study(_add_missing(cfg))
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        return 0
+    p = data["profile"]
+    print()
+    if p["source"]:
+        print("Tillar: " + (", ".join(x["name"] for x in p["languages"]) or "—") + f" · {p['files']} fayl, {p['lines']} qator")
+        print(f"Freymvork: {', '.join(p['frameworks']) or '—'} · endpoint {p['endpoints']} · ekran {p['screens']} · test fayli {p['tests']}")
+    for n in data["notes"]:
+        print(f"⚠️ {n}")
+    print("\nNimani test qilish mumkin:")
+    for g in data["groups"]:
+        items = [s for s in data["suggestions"] if s["group"] == g["id"]]
+        if items:
+            print(f"\n{g['title']}")
+        for s in items:
+            print(f"  {STATE[s['state']]}{'' if s['state'] != 'setup' else ': ' + s['need']}")
+            print(f"     {s['title']}" + (f"  [{', '.join(s['kinds'])}]" if s["kinds"] else ""))
+            print(f"     {s['why']}")
+    print(f"\nKontekst (yordamchi uchun): {data['context']}")
+    print(f"Takliflar: {d / 'profile.json'}")
+    print(f"Tanlab yuritish: sinovchi run -p {cfg.name} -k <tur> [-k <tur>]")
+    return 0
 
 
 def cmd_video(args):
@@ -166,6 +225,7 @@ def cmd_init(args):
             if it.kind == "web":
                 data["web"] = {"base_url": it.location.rstrip("/")}
                 data["kinds"]["web.smoke"] = {"repo": "", "driver": "websmoke"}
+                data["kinds"]["sec.dast"] = {"repo": "", "driver": "dast", "enabled": False}
                 print("  web.smoke: sahifa ochilishi, xatolar, telefon ko'rinishi; ssenariylar: sinovchi scenario init --type web")
             else:
                 data["api"] = {"base_url": f"{u.scheme}://{u.netloc}", "spec": it.location}
@@ -258,7 +318,7 @@ def _summary_lines(data: dict) -> list:
 def cmd_run(args):
     cfg = _cfg(args)
     for k in args.kind or []:
-        if k not in cfg.kinds and k not in {kc.kind for kc in cfg.kinds.values()}:
+        if k.removeprefix("=") not in cfg.kinds and k not in {kc.kind for kc in cfg.kinds.values()}:
             return _err(f"'{k}' turi konfiguratsiyada yo'q")
     for r in args.repo or []:
         if r not in cfg.repos:
@@ -520,7 +580,7 @@ def build_parser():
     sp.set_defaults(fn=cmd_check)
 
     sp = with_cfg(sub.add_parser("run", help="testlarni yuritish"))
-    sp.add_argument("-k", "--kind", action="append", help="faqat shu tur (bir necha marta)")
+    sp.add_argument("-k", "--kind", action="append", help="faqat shu tur (bir necha marta); «=be.unit» — aynan shu yozuv, «be.unit:nom» larsiz")
     sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
     sp.add_argument("-q", "--quiet", action="store_true")
@@ -576,6 +636,14 @@ def build_parser():
     sp.add_argument("--ref", help="git branch yoki tag")
     sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
     sp.set_defaults(fn=cmd_test)
+
+    sp = with_cfg(sub.add_parser("study", help="o'rganish va nimani test qilishni taklif qilish (hech narsa yuritilmaydi)"))
+    sp.add_argument("things", nargs="*", metavar="OBYEKT", help="bo'sh bo'lsa — bor loyiha (-p/-c)")
+    sp.add_argument("--name", help="loyiha nomi")
+    sp.add_argument("--as", dest="as_kind", help="turini aniq ko'rsatish")
+    sp.add_argument("--ref", help="git branch yoki tag")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_study)
 
     sp = with_cfg(sub.add_parser("video", help="yugurishning ovozli video xulosasi (summary.mp4)"))
     sp.add_argument("run", nargs="?", default="latest")

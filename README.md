@@ -47,6 +47,19 @@ yiqitadi, ogohlantirish — yo'q (`fail_on = "warning"` bilan yiqitadi). Test va
 
 Har yugurishda standart formatlar ham yoziladi: `junit.xml`, `findings.sarif`, `ctrf.json`.
 
+### Avval o'rganish, keyin tanlash
+
+`sinovchi study <narsa>` hech narsani ishga tushirmaydi: loyihani o'qiydi (tillar, freymvorklar, endpoint, ekran, testlar, testi yo'q
+murakkab fayllar) va nimani test qilishni taklif qiladi — funksional, biznes logika, API, UI/UX, xavfsizlik (SAST, DAST), yuklama, sifat.
+Har taklifning sababi va holati bor: hozir yuradi, nimadir kerak yoki test yozish kerak. Tanlangani: `sinovchi run -p <loyiha> -k <tur>`.
+
+Natija `~/.local/share/sinovchi/profiles/<loyiha>/` da: `profile.json` va dasturchi yoki yordamchiga beriladigan `context.md`. Sinovçi ularni
+hech qayerga yubormaydi. Loyihada test yo'qligi fayl nomi bo'yicha taxmin qilinadi.
+
+- `sec.sast` — xavfli kod naqshlari (TLS, SQL, buyruq, XSS, kripto …); oqim tahlili emas, topilmani odam ko'radi.
+- `sec.dast` — web stendga faqat GET: ochiq `.git`/`.env`/actuator, CORS, cookie bayroqlari. Faqat `allowed_hosts`, sukut bo'yicha o'chiq.
+- API uchun DAST (401/403/IDOR) — `be.security`.
+
 ### Ovozli video xulosa
 
 `sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) → `summary.mp4`: 30–60 soniyalik o'zbekcha xulosa. Slaydlarni

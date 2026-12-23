@@ -329,7 +329,7 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
 def select(cfg: Config, kinds=None, repos=None) -> list:
     out = []
     for k in cfg.kinds.values():
-        if kinds and k.id not in kinds and k.kind not in kinds:
+        if kinds and not {k.id, k.kind, f"={k.id}"} & set(kinds):
             continue
         if repos and k.repo not in repos:
             continue

@@ -92,7 +92,7 @@ def classify(thing: str, as_kind: str | None = None) -> Target:
         return Target(as_kind, loc, _name_from(loc), "--as bilan")
     if thing.startswith("docker://"):
         img = thing[len("docker://"):]
-        return Target("image", img, _name_from(img), "docker:// image")
+        return Target("image", img, _slug(img.split("@")[0].split("/")[-1].split(":")[0]), "docker:// image")
     if thing.startswith(("git@", "ssh://")) or ("://" in thing and thing.endswith(".git")):
         return Target("git", thing, _name_from(thing), "git manzili")
     if re.match(r"^https?://", thing):

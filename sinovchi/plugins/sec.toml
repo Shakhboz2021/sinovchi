@@ -1,0 +1,18 @@
+[plugin]
+name = "sec"
+api = 1
+description = "Xavfsizlik: SAST (xavfli kod naqshlari) va DAST (web stendga faqat o'quvchi so'rovlar)"
+module = "sinovchi.drivers.sectest"
+
+[checks.sast]
+function = "check_sast"
+
+[checks.dast]
+function = "check_dast"
+
+[kinds_catalog."sec.sast"]
+title = "Xavfsizlik: SAST"
+
+[kinds_catalog."sec.dast"]
+title = "Xavfsizlik: DAST"
+area = "web"
