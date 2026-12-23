@@ -1,0 +1,3 @@
+
+> web@0.1.0 lint
+[{"filePath":"/work/web/src/App.tsx","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'x' is defined but never used.","line":3,"column":7},{"ruleId":"eqeqeq","severity":1,"message":"Expected '===' and instead saw '=='.","line":10,"column":9}],"errorCount":1,"warningCount":1},{"filePath":"/work/web/src/main.tsx","messages":[],"errorCount":0,"warningCount":0},{"filePath":"/work/web/src/bad.ts","messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":1,"column":1}],"errorCount":1,"warningCount":0}]

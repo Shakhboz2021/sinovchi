@@ -1,0 +1,6 @@
+> demo@1.0.0 test
+PASS src/sum.test.js
+FAIL src/api.test.js
+  ● api › rejects bad input
+{"numFailedTestSuites":2,"numFailedTests":1,"numPassedTests":2,"numPendingTests":1,"numTotalTests":4,"success":false,"testResults":[{"name":"/work/demo/src/sum.test.js","status":"passed","message":"","assertionResults":[{"ancestorTitles":["sum"],"title":"adds","fullName":"sum adds","status":"passed","duration":3,"failureMessages":[]},{"ancestorTitles":[],"title":"later","fullName":"later","status":"pending","duration":null,"failureMessages":[]}]},{"name":"/work/demo/src/api.test.js","status":"failed","message":"","assertionResults":[{"ancestorTitles":["api"],"title":"accepts","fullName":"api accepts","status":"passed","duration":12,"failureMessages":[]},{"ancestorTitles":["api"],"title":"rejects bad input","fullName":"api rejects bad input","status":"failed","duration":7,"failureMessages":["\u001b[31mError: expect(received).toBe(expected)\u001b[39m\n\nExpected: 400\nReceived: 200\n    at Object.<anonymous> (src/api.test.js:9:20)"]}]},{"name":"/work/demo/src/broken.test.js","status":"failed","message":"\u001b[1mTest suite failed to run\u001b[22m\n\n    SyntaxError: Unexpected token (3:4)","assertionResults":[]}]}
+Test Suites: 2 failed, 1 passed, 3 total

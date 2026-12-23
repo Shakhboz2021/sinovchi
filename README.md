@@ -100,6 +100,34 @@ Natija `-v` chiqishidan o'qiladi (hisobot fayli yozilmaydi, `__pycache__` va `.p
 pytest — `pytest.ini`, `conftest.py`, `[tool.pytest…]` yoki bog'liqliklarda `pytest` bo'lsa; repo'da `.venv` bo'lsa, o'sha interpretator.
 Python statik tahlili (ruff/mypy) hali yo'q.
 
+### Node va Go
+
+`package.json` — stek `node`. Hudud bog'liqliklardan: react/vue/svelte/angular/next… bo'lsa `web.*`, aks holda `be.*`.
+
+```toml
+[kinds."web.unit"]
+repo = "web"
+cmd = ["pnpm", "exec", "vitest", "run", "--reporter=json"]   # jest: ["npx", "--no-install", "jest", "--json", "--ci"]
+parser = "jest-json"                                          # natija logdan; boshqa runner — `npm test`, parser = "exit"
+requires = ["node_modules"]       # bog'liqliklar o'rnatilmagan bo'lsa — «error»; Sinovçi o'zi o'rnatmaydi
+
+[kinds."web.static"]
+repo = "web"
+cmd = ["pnpm", "exec", "eslint", "-f", "json", "."]
+parser = "eslint"
+requires = ["node_modules"]
+```
+
+`go.mod` — stek `go`: `be.unit` (`go test -json ./...`, parser `go-test`; kompilyatsiya xatosi — paket bo'yicha «error»)
+va `be.static` (`go vet ./...`).
+
+### Bir repo'da bir nechta stek, monorepo
+
+`detect` repo'dagi barcha steklarni topadi; bir xil tur ikkinchi marta chiqsa kaliti `tur:stek` bo'ladi.
+`init` 2 darajagacha ichki loyihalarni alohida repo qiladi (`<nom>-<papka>`); ildiz qamragan stek (Gradle/Maven
+modullari, npm workspace'lari) ichkarida qayta olinmaydi. Bir tur bir nechta repo'da — `[kinds."be.unit:api"]`:
+natijada tur `be.unit`, `-k be.unit` hammasini, `-k be.unit:api` faqat bittasini yuritadi.
+
 ### Statik tahlil
 `parser` — `checkstyle`, `spotbugs`, `pmd` yoki `sarif`; `fail_on = "error"` (sukut) yoki `"warning"`.
 Integratsion testlar Testcontainers ishlatsa: `requires = ["docker"]` — Docker ishlamasa natija «error» bo'ladi, «o'tdi» emas.

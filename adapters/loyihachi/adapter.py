@@ -33,7 +33,7 @@ TUR = {
     "be.load": "Yuklama", "be.static": "Statik tahlil",
     "mob.unit": "Unit", "mob.widget": "Widget / UI", "mob.contract": "Contract (API)", "mob.golden": "Golden / snapshot",
     "mob.e2e": "Integratsion (E2E)", "mob.i18n": "Ko'p tillilik", "mob.static": "Statik tahlil",
-    "web.e2e": "Integratsion (E2E)", "regression": "Regressiya", "acceptance": "Qabul ssenariylari (QA)", "manual": "Qo'lda QA (dev stend)",
+    "web.unit": "Unit", "web.static": "Statik tahlil", "web.e2e": "Integratsion (E2E)", "regression": "Regressiya", "acceptance": "Qabul ssenariylari (QA)", "manual": "Qo'lda QA (dev stend)",
     "app.audit": "Ilova auditi",
 }
 NOTE_LIMIT = 150

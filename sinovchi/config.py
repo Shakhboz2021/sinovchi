@@ -8,20 +8,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import paths
-from .kinds import KINDS
+from .kinds import KINDS, base
 
 NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
-STACKS = ("gradle", "maven", "flutter", "python", "web", "other")
+STACKS = ("gradle", "maven", "flutter", "python", "node", "go", "web", "other")
 PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter", "dart-analyze",
-           "unittest", "pytest")
-LOG_PARSERS = ("flutter", "dart-analyze", "unittest", "pytest")  # natija logdan o'qiladi, reports kerak emas
+           "unittest", "pytest", "jest-json", "eslint", "go-test")
+LOG_PARSERS = ("flutter", "dart-analyze", "unittest", "pytest", "jest-json", "eslint", "go-test")  # natija logdan o'qiladi, reports kerak emas
 STATIC_PARSERS = ("checkstyle", "spotbugs", "pmd", "sarif")
 DRIVERS = ("command", "api", "security", "i18n", "audit")
 APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
 SELECTS = ("unit", "widget", "golden", "all")
-REQUIRES = ("docker",)
+REQUIRES = ("docker", "node_modules")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*")
 
 DEFAULT_HOSTS = ["localhost", "127.0.0.1", "::1"]
@@ -67,6 +67,10 @@ class KindConf:
     fail_on: str = "error"
     options: dict = field(default_factory=dict)
     rerun: bool = False
+    kind: str = ""          # tur ID («be.unit:api» kaliti uchun — «be.unit»)
+
+    def __post_init__(self):
+        self.kind = self.kind or base(self.id)
 
 
 @dataclass
@@ -193,8 +197,11 @@ def parse(data: dict, source: Path | None = None) -> Config:
     kinds = {}
     for kid, k in (data.get("kinds") or {}).items():
         where = f'[kinds."{kid}"]'
-        if kid not in KINDS:
+        kbase, sep, label = kid.partition(":")
+        if kbase not in KINDS:
             raise ConfigError(f"{where}: noma'lum test turi (ro'yxat: sinovchi kinds)")
+        if sep and not REPO_RX.match(label):
+            raise ConfigError(f"{where}: «tur:nom» dagi nom — harf, raqam, '_' va '-' (1–40 belgi)")
         if not isinstance(k, dict):
             raise ConfigError(f"{where}: jadval bo'lishi kerak")
         _check_keys(where, k, ("repo", "cmd", "reports", "parser", "timeout", "enabled", "env", "driver",

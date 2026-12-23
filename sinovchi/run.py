@@ -17,7 +17,7 @@ from pathlib import Path
 from . import baseline as baseline_mod
 from . import gitguard, junit, paths, report, results
 from .config import STATIC_PARSERS, Config, KindConf
-from .drivers import flutter, static
+from .drivers import flutter, golang, node, static
 from .drivers import python as pyt
 from .redact import redact
 
@@ -109,7 +109,7 @@ def docker_ok():
 
 def run_builtin(cfg: Config, k: KindConf, ctx_cache: dict) -> results.Suite:
     from .drivers import api, apictx, i18n, security
-    suite = results.Suite(kind=k.id, repo=k.repo, cmd=f"(ichki: {k.driver})")
+    suite = results.Suite(kind=k.kind, repo=k.repo, cmd=f"(ichki: {k.driver})")
     t0 = time.time()
     if k.driver == "audit":
         return audit_suite(cfg, k, suite, t0)
@@ -176,7 +176,8 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
     """Buyruqni bir marta bajarib, natijani o'qiydi (gitguard tekshiruvisiz)."""
     repo = cfg.repos[k.repo]
     test_dir = k.options.get("test_dir", "test")
-    suite = results.Suite(kind=k.id, repo=k.repo, cmd="")
+    suite = results.Suite(kind=k.kind, repo=k.repo, cmd="")
+    fid = k.id.replace(":", "-") + f".{k.repo}" + (f".{tag}" if tag else "")   # fayl nomi uchun
     if files:
         shown = files if len(files) <= 5 else [f"({len(files)} fayl)"]
         suite.cmd = redact(shlex.join(list(k.cmd) + shown))
@@ -185,7 +186,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.cmd = redact(shlex.join(k.cmd))
     logs = run_dir / "logs"
     logs.mkdir(exist_ok=True)
-    log = logs / f"{k.id}.{k.repo}{'.' + tag if tag else ''}.log"
+    log = logs / f"{fid}.log"
     suite.log = str(log.relative_to(run_dir))
 
     t0 = time.time()
@@ -197,7 +198,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
     cases, problems, findings, static_msg = [], [], [], ""
     if k.parser == "flutter":
         moved = flutter.collect_failures(repo.path, test_dir, set(before or {}), t0,
-                                         run_dir / "media" / f"{k.id}.{k.repo}{'.' + tag if tag else ''}")
+                                         run_dir / "media" / fid)
         cases = flutter.parse_machine(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         for c in cases:
             if c.status in ("failed", "error"):
@@ -208,12 +209,20 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
     elif k.parser in ("unittest", "pytest"):
         text = log.read_text(encoding="utf-8", errors="replace")
         cases = pyt.parse_unittest(text) if k.parser == "unittest" else pyt.parse_pytest(text)
+    elif k.parser == "jest-json":
+        cases = node.parse_jest_json(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+    elif k.parser == "go-test":
+        cases = golang.parse_go_test(log.read_text(encoding="utf-8", errors="replace"))
     elif k.parser == "dart-analyze":
         findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if findings or code == 0:
             cases, static_msg = static.to_cases(findings, k.fail_on)
+    elif k.parser == "eslint":
+        found = node.parse_eslint(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        if found is not None:
+            cases, static_msg = static.to_cases(found, k.fail_on)
     elif k.parser != "exit":
-        dest = run_dir / "reports" / f"{k.id}.{k.repo}{'.' + tag if tag else ''}"
+        dest = run_dir / "reports" / fid
         parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
             try:
@@ -245,7 +254,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.status = "error"
         what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
         suite.message = f"{what}; chiqish kodi {code}" + (f"; {'; '.join(problems)}" if problems else "")
-    elif k.parser in STATIC_PARSERS + ("dart-analyze",):
+    elif k.parser in STATIC_PARSERS + ("dart-analyze", "eslint"):
         suite.status = results.suite_status(cases)
         suite.message = "; ".join(filter(None, [static_msg] + problems))
     else:
@@ -288,7 +297,12 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     if k.driver != "command":
         return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {})
     repo = cfg.repos[k.repo]
-    suite = results.Suite(kind=k.id, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
+    suite = results.Suite(kind=k.kind, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
+    if "node_modules" in k.requires and not node.has_modules(repo.path):
+        suite.status = "error"
+        suite.message = ("bog'liqliklar o'rnatilmagan (node_modules yo'q) — avval npm ci / pnpm install / yarn install; "
+                         "Sinovçi o'zi o'rnatmaydi")
+        return suite
     if "docker" in k.requires:
         ok, why = docker_ok()
         if not ok:
@@ -300,7 +314,7 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     files = None
     if k.parser == "flutter":
         test_dir = k.options.get("test_dir", "test")
-        select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.id, "all"))
+        select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.kind, "all"))
         files = flutter.select_files(repo.path, select, test_dir)
         if not files:
             suite.status = "not_applicable"
@@ -329,7 +343,7 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
 def select(cfg: Config, kinds=None, repos=None) -> list:
     out = []
     for k in cfg.kinds.values():
-        if kinds and k.id not in kinds:
+        if kinds and k.id not in kinds and k.kind not in kinds:
             continue
         if repos and k.repo not in repos:
             continue
@@ -344,12 +358,13 @@ EXPECTED = {
     "maven": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
     "flutter": ("mob.unit", "mob.widget", "mob.i18n", "mob.static"),
     "python": ("be.unit",),
+    "go": ("be.unit", "be.static"),
 }
 
 
 def gaps(cfg: Config) -> list:
     """Repo stack'iga ko'ra kutilgan, lekin konfiguratsiyada yo'q (yoki o'chirilgan) MVP turlari."""
-    have = {k.id for k in cfg.kinds.values() if k.enabled}
+    have = {k.kind for k in cfg.kinds.values() if k.enabled}
     want = []
     for r in cfg.repos.values():
         for kid in EXPECTED.get(r.stack, ()):
@@ -367,7 +382,11 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     t0 = time.time()
     first = list(extra(run_dir, progress)) if extra else []
     from . import targets as tg
-    for rname in sorted({k.repo for k in chosen if k.repo in cfg.repos}):
+    used = {k.repo for k in chosen if k.repo in cfg.repos}
+    # monorepo: ichki loyiha yo'li git/arxiv ildizi ichida bo'lsa — ildiz manbasi ham qayta olinadi
+    roots = {r.name for r in cfg.repos.values() if r.origin_kind
+             and any(cfg.repos[u].path.is_relative_to(r.path) for u in used)}
+    for rname in sorted(used | roots):
         err = tg.ensure(cfg.repos[rname], cfg.name)
         if err and progress:
             progress(f"⚠️ {rname}: manba olinmadi — {err}")
@@ -392,7 +411,9 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         with ThreadPoolExecutor(max_workers=len(groups)) as ex:
             for suites in ex.map(do_repo, groups.values()):
                 run.suites += suites
-    order = {k.id: i for i, k in enumerate(chosen)}
+    order = {}
+    for i, k in enumerate(chosen):
+        order.setdefault(k.kind, i)
     run.suites.sort(key=lambda s: (order.get(s.kind, 0), s.repo))
     run.suites = first + run.suites
     run.gaps = gaps(cfg) if not kinds and not repos and not only_extra else []

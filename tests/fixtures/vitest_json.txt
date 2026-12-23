@@ -1,0 +1,21 @@
+
+ RUN  v2.1.8 /work/web
+
+{
+  "numTotalTestSuites": 2,
+  "numPassedTests": 1,
+  "numFailedTests": 1,
+  "success": false,
+  "testResults": [
+    {
+      "name": "/work/web/src/App.test.tsx",
+      "status": "failed",
+      "message": "",
+      "assertionResults": [
+        {"ancestorTitles": ["App"], "title": "renders title", "fullName": "App renders title", "status": "passed", "duration": 21.5, "failureMessages": []},
+        {"ancestorTitles": ["App", "form"], "title": "shows error", "fullName": "App form shows error", "status": "failed", "duration": 4, "failureMessages": ["AssertionError: expected 'ok' to be 'xato'"]},
+        {"ancestorTitles": [], "title": "todo item", "fullName": "todo item", "status": "todo", "duration": 0, "failureMessages": []}
+      ]
+    }
+  ]
+}

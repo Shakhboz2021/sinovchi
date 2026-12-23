@@ -15,6 +15,8 @@ KINDS = {
     "mob.i18n": {"area": "mobile", "title": "Mobile: ko'p tillilik"},
     "mob.static": {"area": "mobile", "title": "Mobile: statik tahlil"},
     "app.audit": {"area": "app", "title": "Ilova: audit (apk/aab/ipa)"},
+    "web.unit": {"area": "web", "title": "Web: unit"},
+    "web.static": {"area": "web", "title": "Web: statik tahlil"},
     "web.e2e": {"area": "web", "title": "Web: brauzer E2E"},
     "acceptance": {"area": "common", "title": "Qabul ssenariylari (AC)"},
     "regression": {"area": "common", "title": "Regressiya"},
@@ -22,5 +24,10 @@ KINDS = {
 }
 
 
+def base(kid: str) -> str:
+    """Konfiguratsiya kaliti → tur ID: «be.unit:api» → «be.unit» (bir tur bir nechta repo'da)."""
+    return kid.split(":", 1)[0]
+
+
 def title(kind: str) -> str:
-    return KINDS.get(kind, {}).get("title", kind)
+    return KINDS.get(base(kind), {}).get("title", kind)

@@ -51,10 +51,21 @@ def cmd_detect(args):
     return 0
 
 
+def _free_id(kid: str, key: str, kinds: dict) -> str:
+    """Bir tur bir nechta repo'da: ikkinchisi «tur:repo» (detect bergan «tur:stek» bo'lsa — «tur:repo-stek»)."""
+    if kid not in kinds:
+        return kid
+    base, _, extra = kid.partition(":")
+    label = (f"{key}-{extra}" if extra else key)[:40]
+    new, n = f"{base}:{label}", 2
+    while new in kinds:
+        new, n = f"{base}:{label[:37]}-{n}", n + 1
+    return new
+
+
 def _kind_entries(d: dict, key: str, kinds: dict):
     for kid, k in d["kinds"].items():
-        if kid in kinds:
-            continue  # bir tur — bitta repo (MVP); ikkinchisi qo'lda qo'shiladi
+        kid = _free_id(kid, key, kinds)
         entry = {"repo": key}
         if k.get("driver"):
             entry["driver"] = k["driver"]
@@ -105,17 +116,23 @@ def cmd_init(args):
                 return _err(f"{it.location}: {e}")
             if it.kind != "source":
                 print(f"  ochildi: {path}")
-            d = detect.detect(path)
-            key = key_for(it.name)
-            repo = {"path": str(path), "stack": d["stack"]}
-            if it.kind != "source":
-                repo.update({"origin": it.location, "origin_kind": it.kind})
-                if args.ref and it.kind == "git":
-                    repo["ref"] = args.ref
-            data["repos"][key] = repo
-            _kind_entries(d, key, data["kinds"])
-            for n in d["notes"]:
-                print(f"  · {n}")
+            found = detect.projects(path)
+            if it.kind != "source" and (not found or found[0][0] != ""):
+                # git/arxiv ildizi har doim yoziladi: `fetch` va `run` manbani shu yozuv orqali qayta oladi
+                found.insert(0, ("", detect.detect(path)))
+            for rel, d in found or [("", detect.detect(path))]:
+                key = key_for(f"{it.name}-{rel}" if rel else it.name)
+                repo = {"path": str(path / rel) if rel else str(path), "stack": d["stack"]}
+                if it.kind != "source" and not rel:
+                    repo.update({"origin": it.location, "origin_kind": it.kind})
+                    if args.ref and it.kind == "git":
+                        repo["ref"] = args.ref
+                data["repos"][key] = repo
+                _kind_entries(d, key, data["kinds"])
+                if rel:
+                    print(f"  {rel}: {', '.join(d['stacks'])}")
+                for n in d["notes"]:
+                    print(f"  · {n}")
         elif it.kind in ("web", "api"):
             u = urlsplit(it.location)
             if u.hostname and u.hostname not in hosts:
@@ -204,7 +221,7 @@ def _summary_lines(data: dict) -> list:
 def cmd_run(args):
     cfg = _cfg(args)
     for k in args.kind or []:
-        if k not in cfg.kinds:
+        if k not in cfg.kinds and k not in {kc.kind for kc in cfg.kinds.values()}:
             return _err(f"'{k}' turi konfiguratsiyada yo'q")
     for r in args.repo or []:
         if r not in cfg.repos:

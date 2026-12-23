@@ -1,0 +1,22 @@
+{"Time":"2026-12-23T10:00:00Z","Action":"start","Package":"example.invalid/shop/calc"}
+{"Time":"2026-12-23T10:00:00Z","Action":"run","Package":"example.invalid/shop/calc","Test":"TestAdd"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestAdd","Output":"=== RUN   TestAdd\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestAdd","Output":"--- PASS: TestAdd (0.00s)\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"pass","Package":"example.invalid/shop/calc","Test":"TestAdd","Elapsed":0.01}
+{"Time":"2026-12-23T10:00:00Z","Action":"run","Package":"example.invalid/shop/calc","Test":"TestDiv"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestDiv","Output":"=== RUN   TestDiv\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestDiv","Output":"    calc_test.go:14: got 2, want 3\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestDiv","Output":"--- FAIL: TestDiv (0.00s)\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"fail","Package":"example.invalid/shop/calc","Test":"TestDiv","Elapsed":0.02}
+{"Time":"2026-12-23T10:00:00Z","Action":"run","Package":"example.invalid/shop/calc","Test":"TestDiv/zero"}
+{"Time":"2026-12-23T10:00:00Z","Action":"skip","Package":"example.invalid/shop/calc","Test":"TestDiv/zero","Elapsed":0}
+{"Time":"2026-12-23T10:00:00Z","Action":"run","Package":"example.invalid/shop/calc","Test":"TestPanic"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/calc","Test":"TestPanic","Output":"panic: runtime error: index out of range\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"fail","Package":"example.invalid/shop/calc","Elapsed":0.05}
+{"Time":"2026-12-23T10:00:00Z","Action":"skip","Package":"example.invalid/shop/docs","Elapsed":0}
+{"ImportPath":"example.invalid/shop/api [example.invalid/shop/api.test]","Action":"build-output","Output":"api/handler.go:7:2: undefined: Foo\n"}
+{"ImportPath":"example.invalid/shop/api [example.invalid/shop/api.test]","Action":"build-fail"}
+{"Time":"2026-12-23T10:00:00Z","Action":"start","Package":"example.invalid/shop/api"}
+{"Time":"2026-12-23T10:00:00Z","Action":"output","Package":"example.invalid/shop/api","Output":"FAIL\texample.invalid/shop/api [build failed]\n"}
+{"Time":"2026-12-23T10:00:00Z","Action":"fail","Package":"example.invalid/shop/api","Elapsed":0,"FailedBuild":"example.invalid/shop/api [example.invalid/shop/api.test]"}
+FAIL
