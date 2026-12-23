@@ -132,6 +132,11 @@ class AnyInputTest(TmpHome):
         self.assertFalse(anyinput.is_sample("src/latest.py"))
         self.assertEqual(anyinput.scan_text(GH, "tests/x.py")[0][0], "warning")
 
+    def test_firebase_client_key_is_not_a_secret(self):
+        key = "A" + "Iza" + "b" * 35                                       # sintetik
+        self.assertEqual(anyinput.scan_text(key, "android/app/google-services.json")[0][0], "info")
+        self.assertEqual(anyinput.scan_text(key, "lib/maps.dart")[0][0], "error")
+
     def test_ac4_formats(self):
         d = self.tmp / "f"
         d.mkdir()

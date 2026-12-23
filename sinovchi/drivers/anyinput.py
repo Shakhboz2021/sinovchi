@@ -245,6 +245,10 @@ def scan_line(line: str, generic: bool = True) -> list:
     return out
 
 
+# Firebase mijoz sozlamasi: undagi kalit ilova bilan tarqaladi, sir emas (himoyasi — konsoldagi cheklov va qoidalar)
+FIREBASE = re.compile(r"(^|[/!])(?:google-services[^/]*\.json|GoogleService-Info[^/]*\.plist|firebase_options[^/]*\.dart)$")
+
+
 def scan_text(text: str, where: str) -> list:
     """Bitta fayl: har qoida uchun bitta topilma (birinchi joyi va qolgan qatorlari). Namuna fayllarda — ogohlantirish."""
     hits = {}
@@ -260,6 +264,8 @@ def scan_text(text: str, where: str) -> list:
         if sample:
             sev = "info" if sev == "warning" else "warning"
         msg = ("Shaxsiy ma'lumotga o'xshash qiymat. Haqiqiy bo'lsa — sintetik qiymatga almashtiring." if pii else ADVICE)
+        if rule == "google-kalit" and FIREBASE.search(where):
+            sev, msg = "info", "Firebase mijoz kaliti — sir emas; Google Cloud konsolida ilova va API bo'yicha cheklangan bo'lsin."
         more = f" Qatorlar: {', '.join(map(str, ns[:10]))}{' …' if len(ns) > 10 else ''}." if len(ns) > 1 else ""
         out.append((sev, rule, f"{where}:{ns[0]}", msg + more + (" (test/namuna fayli)" if sample else "")))
     return out
