@@ -219,6 +219,9 @@ def suggest(cfg, p: dict) -> list:
         why = WHY.get(kb) or (f"Loyihada bor: {' '.join(k.cmd)}" if own else title(kb))
         if own and kb.endswith(".unit") and p["tests"] and len(cfg.repos) == 1:
             why = f"Loyihaning o'z testlari ({p['tests']} ta test fayli): {' '.join(k.cmd)}"
+        if own and k.repo in cfg.repos and "test" in k.cmd and cfg.repos[k.repo].path.name == "android" \
+                and (cfg.repos[k.repo].path.parent / "pubspec.yaml").is_file():
+            why = "Kerak emas bo'lishi mumkin: asosan Flutter plaginlarining o'z testlari yuradi va juda uzoq davom etadi"
         need = _missing_tool(cfg, k)
         name = title(kb) + (f" · {k.repo}" if k.repo and len(cfg.repos) > 1 else "")
         add(k.id, group, name, why, "setup" if need else "ready", [k.id], need, quick=kb in QUICK or kb in ("web.smoke", "image.audit", "be.api"),

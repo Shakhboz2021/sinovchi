@@ -109,6 +109,17 @@ class StudyTest(TmpHome):
         self.assertIn("# izohim", cfg.read_text())
         self.assertEqual(cfg.read_text().count("sec.sast"), 1)
 
+    def test_flutter_android_shell_is_not_a_project(self):
+        from sinovchi import detect
+        r = self.tmp / "app"
+        (r / "android/app/src/test").mkdir(parents=True)
+        (r / "pubspec.yaml").write_text("name: app\ndependencies:\n  flutter:\n    sdk: flutter\n")
+        (r / "android/build.gradle").write_text("")
+        self.assertEqual([rel for rel, _ in detect.projects(r)], [""])
+        (r / "android/app/src/test/FeeTest.kt").write_text("")
+        d = dict(detect.projects(r))["android"]
+        self.assertIn(":app:test", d["kinds"]["be.unit"]["cmd"])
+
     def test_run_only_chosen_exact(self):
         r, _ = self.project()
         self.study(r)

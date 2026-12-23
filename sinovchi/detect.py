@@ -61,6 +61,14 @@ def detect(repo: Path, skip=()) -> dict:
     return res
 
 
+def _flutter_shell(d: Path) -> bool:
+    """Flutter loyihasining platforma papkasi (android/, ios/ …). U yerdagi `test` uchinchi tomon plaginlarining testlarini
+    yuritadi (daqiqalab), shuning uchun faqat ilovaning o'z native testlari bo'lsa olinadi."""
+    if d.name not in ("android", "ios", "macos", "linux", "windows", "web") or not (d.parent / "pubspec.yaml").is_file():
+        return False
+    return not any((d / "app/src/test").rglob("*Test.*"))
+
+
 def projects(root: Path, depth: int = 2) -> list:
     """Monorepo: [(nisbiy yo'l, detect natijasi)]. Ildiz qamragan stek ichki papkalarda qayta olinmaydi
     (Gradle/Maven modullari, npm workspace'lari); topilgan loyiha ichiga kirilmaydi."""
@@ -76,11 +84,14 @@ def projects(root: Path, depth: int = 2) -> list:
         except OSError:
             return
         for e in entries:
-            if e.name in _SKIP_DIRS or e.name.startswith(".") or e.is_symlink():
+            if e.name in _SKIP_DIRS or e.name.startswith(".") or e.is_symlink() or _flutter_shell(e):
                 continue
             if _matches(e, markers):
                 sub = detect(e, skip=covered)
                 if sub["stacks"]:
+                    if e.name == "android" and (d / "pubspec.yaml").is_file():     # faqat ilova moduli, plaginlarniki emas
+                        for k in sub["kinds"].values():
+                            k["cmd"] = [":app:test" if x == "test" else x for x in k.get("cmd", [])]
                     out.append((str(e.relative_to(root)), sub))
                     continue
             if lvl < depth:
