@@ -198,7 +198,7 @@ class DastTest(unittest.TestCase):
         self.assertEqual({n for n, s in st.items() if s == "failed"}, {"yopiq: /.git/HEAD", "yopiq: /.env", "CORS"})
         self.assertEqual(st["cookie bayroqlari: sid"], "skipped")
         self.assertNotIn("maxfiyqiymat", str(cases))
-        self.assertEqual(set(seen), {"GET"})
+        self.assertLessEqual(set(seen), {"GET", "HEAD"})
 
     def test_ac8_spa_answers_200_everywhere(self):
         self.assertEqual([c for c in self.serve(False)[0] if c.status == "failed"], [])

@@ -18,7 +18,11 @@ PARENT = {"CWE-95": "CWE-94", "CWE-78": "CWE-77", "CWE-359": "CWE-200", "CWE-497
 
 SAST = {"tls-tekshiruvsiz": "CWE-295", "kod-bajarish": "CWE-95", "buyruq-inyeksiya": "CWE-78", "sql-birlashtirish": "CWE-89",
         "xavfli-deserializatsiya": "CWE-502", "xss": "CWE-79", "zaif-kripto": "CWE-327", "zaif-tasodif": "CWE-338",
-        "cors-ochiq": "CWE-942", "csrf-o'chirilgan": "CWE-352", "debug-rejim": "CWE-489", "webview": "CWE-749", "ochiq-http": "CWE-319"}
+        "cors-ochiq": "CWE-942", "csrf-o'chirilgan": "CWE-352", "debug-rejim": "CWE-489", "webview": "CWE-749", "ochiq-http": "CWE-319",
+        "jwt-tekshiruvsiz": "CWE-347", "eski-tls": "CWE-327", "oauth-eski-oqim": "RFC 9700"}
+RFC_OF = {"jwt-tekshiruvsiz": ("RFC 8725",), "eski-tls": ("RFC 8996",)}
+RFC = {"sec.dast": (9110, 9111, 6265, 6797, 7617, 9116, 8996, 9325, 9846, 5280, 9525), "be.security": (9110, 6750, 7519, 8725, 6585, 9457, 8259),
+       "be.api": (9110, 8259, 3339, 9562, 3986, 9457), "src.formats": (8259,), "sec.sast": (8996, 8725, 9700)}
 LEAK = {"pasport": "CWE-359", "telefon": "CWE-359", "pinfl": "CWE-359", "karta": "CWE-359", "env-git'da": "CWE-540", "kalit-fayli": "CWE-540"}
 OTHER = {"root": "CWE-250", "env-sir": "CWE-526", "tarixda-sir": "CWE-538", "mahalliy-kutubxona": "CWE-426",
          "imzosiz": "A08:2025", "imzo-buzuq": "A08:2025"}
@@ -34,7 +38,7 @@ APP = {
     "secret": ("CWE-798", "MASVS-STORAGE-1"), "url.http": ("CWE-319", "MASVS-NETWORK-1"), "pii.text": ("CWE-359", "MASVS-STORAGE-1"),
 }
 API = (("401 ·", ("CWE-306", "API2:2023")), ("403 ·", ("CWE-862", "API5:2023")), ("ruxsat ·", ("CWE-862", "API5:2023")),
-       ("IDOR ·", ("CWE-639", "API1:2023")), ("rate limit ·", ("CWE-770", "API4:2023")), ("400 ·", ("A10:2025",)))
+       ("IDOR ·", ("CWE-639", "API1:2023")), ("rate limit ·", ("CWE-770", "API4:2023", "RFC 6585")), ("400 ·", ("A10:2025",)))
 COOKIE = {"httponly": "CWE-1004", "secure": "CWE-614", "samesite": "CWE-1275"}
 # axe-core 4.14 avtomatik tekshira oladigan A/AA mezonlari
 WCAG_AUTO = ("1.1.1", "1.2.1", "1.2.2", "1.3.1", "1.3.4", "1.3.5", "1.4.1", "1.4.2", "1.4.3", "1.4.4", "1.4.12", "2.1.1", "2.2.1", "2.2.2",
@@ -78,7 +82,7 @@ def expand(refs, mobile: bool = False) -> list:
         out += _index()[1].get(r, [])
         if mobile and r in MOBILE:
             out.append(MOBILE[r])
-    rank = ("CWE", "A0", "A1", "API", "MASVS", "WCAG")
+    rank = ("CWE", "A0", "A1", "API", "MASVS", "WCAG", "RFC")
     return sorted(dict.fromkeys(out), key=lambda r: next((i for i, p in enumerate(rank) if r.startswith(p)), 9))
 
 
@@ -90,7 +94,9 @@ def case_refs(kind: str, name: str, classname: str = "", message: str = "") -> l
     """Bitta natijaning bevosita raqamlari (kengaytirilmagan)."""
     kb, rule = base(kind), _rule(name)
     if kb == "sec.sast":
-        return [SAST[rule]] if rule in SAST else []
+        return [SAST[rule], *RFC_OF.get(rule, ())] if rule in SAST else []
+    if kb == "src.formats":
+        return ["RFC 8259"] if rule == "json-takror-kalit" or rule == "format-xato" and name.lower().endswith(".json") else []
     if kb == "src.secrets":
         return [LEAK.get(rule, "CWE-798")] if rule and rule not in NOT_SECRET else []
     if kb in ("bin.audit", "image.audit"):
@@ -105,7 +111,7 @@ def case_refs(kind: str, name: str, classname: str = "", message: str = "") -> l
         if name.startswith("yopiq: "):
             return ["CWE-552" if re.search(r"/\.git|/\.env|heapdump", name) else "CWE-497"]
         if name.startswith("cookie bayroqlari"):
-            return [v for k, v in COOKIE.items() if not message or k in message.lower()]
+            return [v for k, v in COOKIE.items() if not message or k in message.lower()] + ["RFC 6265"]
         return {"CORS": ["CWE-942"], "versiya oshkor emas": ["CWE-497"], "HTTPS": ["CWE-319"]}.get(name, [])
     if kb == "web.smoke":
         return ["A02:2025"] if name == "xavfsizlik sarlavhalari" else []
@@ -115,7 +121,7 @@ def case_refs(kind: str, name: str, classname: str = "", message: str = "") -> l
 
 
 def is_warning(kind: str, case: dict) -> bool:
-    return case["status"] == "skipped" and bool(case.get("message")) and kind.startswith(SOURCE_KINDS)
+    return case["status"] == "skipped" and bool(case.get("message")) and (kind.startswith(SOURCE_KINDS) or case.get("name", "").startswith("RFC "))
 
 
 def annotate(suites: list) -> None:
@@ -127,7 +133,7 @@ def annotate(suites: list) -> None:
         seen = list(s.covers)
         for c in s.cases:
             c.refs = expand(c.refs or case_refs(s.kind, c.name, c.classname, c.message), mobile)
-            done = c.status in ("passed", "failed", "flaky") or c.dismissed or is_warning(s.kind, {"status": c.status, "message": c.message})
+            done = c.status in ("passed", "failed", "flaky") or c.dismissed or is_warning(s.kind, {"status": c.status, "message": c.message, "name": c.name})
             if done:
                 seen += c.refs
         s.covers = expand(seen, mobile)
@@ -151,6 +157,8 @@ def _known() -> dict:
     put("image.audit", ["CWE-250", "CWE-526", "CWE-538"])
     put("bin.audit", ["CWE-426", "CWE-798", "A08:2025"])
     put("web.smoke", ["A02:2025", *(f"WCAG {n}" for n in WCAG_AUTO)])
+    for k, nums in RFC.items():
+        put(k, [f"RFC {n}" for n in nums])
     for k, kinds in ISO.items():
         for x in kinds:
             put(x, [f"ISO {k}"])

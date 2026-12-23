@@ -2,7 +2,7 @@
 import json
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 BODY_LIMIT = 2 * 1024 * 1024
@@ -18,6 +18,7 @@ class Response:
     headers: dict
     body: bytes
     error: str = ""
+    cookies: list = field(default_factory=list)       # har Set-Cookie alohida (headers da faqat oxirgisi)
 
     def json(self):
         try:
@@ -54,7 +55,8 @@ def request(method: str, url: str, allowed, headers=None, body: bytes | None = N
     req = urllib.request.Request(url, data=body, method=method, headers=h)
     try:
         with _OPENER.open(req, timeout=timeout) as r:
-            return Response(r.status, {k.lower(): v for k, v in r.headers.items()}, r.read(BODY_LIMIT))
+            return Response(r.status, {k.lower(): v for k, v in r.headers.items()}, r.read(BODY_LIMIT),
+                            cookies=r.headers.get_all("Set-Cookie") or [])
     except urllib.error.HTTPError as e:
         try:
             data = e.read(BODY_LIMIT)
@@ -62,7 +64,8 @@ def request(method: str, url: str, allowed, headers=None, body: bytes | None = N
             data = b""
         finally:
             e.close()
-        return Response(e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, data)
+        return Response(e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, data,
+                        cookies=(e.headers.get_all("Set-Cookie") or []) if e.headers else [])
     except (urllib.error.URLError, OSError, ValueError) as e:
         reason = getattr(e, "reason", e)
         return Response(0, {}, b"", error=f"ulanib bo'lmadi: {reason}")

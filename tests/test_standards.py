@@ -33,7 +33,7 @@ def as_data(*suites):
 class MapTest(unittest.TestCase):
     def test_catalog(self):
         n = {s["key"]: len(s["items"]) for s in standards.catalog()["standards"]}
-        self.assertEqual(n, {"owasp": 10, "api": 10, "masvs": 24, "wcag": 55, "cwe25": 25, "iso": 9})
+        self.assertEqual(n, {"owasp": 10, "api": 10, "masvs": 24, "wcag": 55, "rfc": 22, "cwe25": 25, "iso": 9})
         for s in standards.catalog()["standards"]:
             for i in s["items"]:
                 self.assertTrue(i["url"].startswith("https://") and all(i["title"]), i)
@@ -54,7 +54,7 @@ class MapTest(unittest.TestCase):
         self.assertEqual(standards.expand(["CWE-295"], mobile=True), ["CWE-295", "A07:2025", "MASVS-NETWORK-1"])
         self.assertEqual(standards.case_refs("app.audit", "x: [yuqori] a", "x.android.exported.activity"), ["CWE-926", "MASVS-PLATFORM-1"])
         self.assertEqual(standards.case_refs("be.security", "IDOR · GET /a/{id}"), ["CWE-639", "API1:2023"])
-        self.assertEqual(standards.case_refs("sec.dast", "cookie bayroqlari: sid", "", "yo'q: samesite"), ["CWE-1275"])
+        self.assertEqual(standards.case_refs("sec.dast", "cookie bayroqlari: sid", "", "yo'q: samesite"), ["CWE-1275", "RFC 6265"])
         self.assertEqual(standards.case_refs("be.unit", "test_cwe"), [])
 
     def test_ac2_failed_check_covers_nothing(self):

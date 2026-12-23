@@ -158,6 +158,9 @@ TOPICS = {
     "page": (("Sahifa brauzerda to'g'ri ishlamayapti", "Sahifani shu o'lchamda ochib, xatoni takrorlang va tuzating."),
              ("Страница в браузере работает неправильно", "Откройте её в этом размере, повторите ошибку и исправьте."),
              ("The page does not work correctly in a browser", "Open it at this size, reproduce the error and fix it.")),
+    "rfc": (("Internet standarti (RFC) talabi bajarilmagan", "Xabardagi talabni server sozlamasida yoki kodda bajaring."),
+            ("Не выполнено требование интернет-стандарта (RFC)", "Выполните требование из сообщения в настройках сервера или в коде."),
+            ("An internet standard (RFC) requirement is not met", "Meet the requirement in the message in the server settings or in the code.")),
     "deps": (("Tashqi paketda ma'lum zaiflik bor", "Paketni tuzatilgan versiyaga yangilang va testlarni qayta yuriting."),
              ("В стороннем пакете есть известная уязвимость", "Обновите пакет до исправленной версии и снова запустите тесты."),
              ("A third-party package has a known vulnerability", "Update the package to the fixed version and run the tests again.")),
@@ -183,13 +186,14 @@ _RULES = {
     "pii": ("pasport", "telefon", "pinfl", "karta"), "format": ("format-xato",), "conflict": ("merge-konflikt",), "tls": ("tls-tekshiruvsiz",),
     "inject": ("kod-bajarish", "buyruq-inyeksiya", "sql-birlashtirish", "xavfli-deserializatsiya"), "xss": ("xss",),
     "crypto": ("zaif-kripto", "zaif-tasodif"), "webconf": ("cors-ochiq", "csrf-o'chirilgan", "debug-rejim", "webview", "ochiq-http"),
+    "rfc": ("jwt-tekshiruvsiz", "eski-tls", "oauth-eski-oqim", "json-takror-kalit"),
     "sign": ("imzosiz", "imzo-buzuq", "adhoc-imzo", "hardened-runtime"),
 }
 RULE_TOPIC = {r: t for t, rs in _RULES.items() for r in rs}
 KIND_TOPIC = {"src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.deps": "deps", "sec.dast": "webconf",
               "bin.audit": "binary", "image.audit": "image", "app.audit": "app", "web.smoke": "page", "be.api": "api", "be.security": "authz"}
 # xabari vositadan keladigan toifalar: matn asl holida ko'rsatiladi
-RAW = {"static", "test", "api", "authz", "a11y", "deps"}
+RAW = {"static", "test", "api", "authz", "a11y", "deps", "rfc"}
 
 
 def tr(key: str, lang: str, **kw) -> str:
@@ -230,6 +234,8 @@ def split_name(name: str) -> tuple:
 def topic(kind: str, name: str) -> str:
     kb = base(kind)
     rule, _ = split_name(name)
+    if name.startswith("RFC "):
+        return "rfc"
     if kb == "web.smoke" and name.startswith("WCAG"):
         return "a11y"
     if rule in RULE_TOPIC:

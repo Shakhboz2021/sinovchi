@@ -1,11 +1,13 @@
 """API va xavfsizlik drayverlari uchun umumiy kontekst: OpenAPI, foydalanuvchi tokenlari, so'rov yuborish."""
 import json
 import os
+from urllib.parse import urlsplit
 
 from .. import http, openapi
 from ..config import Config
 from ..redact import redact
 from ..results import MSG_LIMIT, Case
+from .rfc import Seen
 
 INVALID_TOKEN = "sinovchi-yaroqsiz-token"
 
@@ -33,6 +35,7 @@ class ApiContext:
             "security" in op_obj for item in (self.doc.get("paths") or {}).values() if isinstance(item, dict)
             for op_obj in item.values() if isinstance(op_obj, dict))
         self.requests = 0
+        self.seen = Seen()
 
     # --- foydalanuvchilar ---
     def token(self, user: str):
@@ -119,7 +122,9 @@ class ApiContext:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         self.requests += 1
-        return http.request(method, url, self.cfg.allowed_hosts, headers=headers, body=body, timeout=self.api.timeout)
+        r = http.request(method, url, self.cfg.allowed_hosts, headers=headers, body=body, timeout=self.api.timeout)
+        self.seen.response(path_or_none or (op_or_method.key if not raw_url else f"{method} {urlsplit(raw_url).path}"), r)
+        return r
 
 
 def case(name: str, ok: bool, message: str = "", status: str | None = None) -> Case:
@@ -140,7 +145,10 @@ def _check(ctx, which: str):
     try:
         if "api" not in ctx.cache:              # bitta yugurishda API spec bir marta yuklanadi
             ctx.cache["api"] = ApiContext(ctx.config)
-        return (api.run if which == "api" else security.run)(ctx.cache["api"])
+        c = ctx.cache["api"]
+        c.seen = Seen()
+        cases, msg = (api.run if which == "api" else security.run)(c)
+        return cases + (c.seen.cases() if cases else []), msg
     except ContextError as e:
         return {"status": "error", "message": str(e)}
 

@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from .. import openapi
 from .apictx import INVALID_TOKEN, ApiContext, body_hint, case
+from .rfc import tokens
 
 
 def _writes_ok(ctx, op) -> bool:
@@ -226,7 +227,7 @@ def probe_rate_limit(ctx: ApiContext) -> list:
 def run(ctx: ApiContext) -> tuple:
     if ctx.sec is None:
         return [], "[security] bo'limi yo'q"
-    cases = probe_unauth(ctx) + probe_roles(ctx) + probe_idor(ctx) + probe_invalid(ctx) + probe_rate_limit(ctx)
+    cases = probe_unauth(ctx) + probe_roles(ctx) + probe_idor(ctx) + probe_invalid(ctx) + probe_rate_limit(ctx) + tokens(ctx)
     notes = []
     if not ctx.security_declared:
         notes.append("OpenAPI'da security e'lon qilinmagan — public ro'yxatidan tashqari hammasi himoyalangan deb olindi")

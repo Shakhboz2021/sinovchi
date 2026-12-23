@@ -2,6 +2,7 @@
 from .. import openapi
 from ..jsonschema_lite import validate
 from .apictx import ApiContext, body_hint, case
+from .rfc import formats
 
 
 def run(ctx: ApiContext) -> tuple:
@@ -45,6 +46,7 @@ def run(ctx: ApiContext) -> tuple:
                 more = f" (+{len(errs) - 5})" if len(errs) > 5 else ""
                 cases.append(case(name, False, f"{r.status}: javob sxemaga mos emas: " + "; ".join(errs[:5]) + more))
                 continue
+            formats(data, schema, ctx.doc, ctx.seen, op.key)
         cases.append(case(name, True, f"{r.status}"))
     msg = "" if ctx.ops else "OpenAPI'da operatsiya yo'q"
     return cases, msg

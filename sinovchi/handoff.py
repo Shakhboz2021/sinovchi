@@ -40,7 +40,7 @@ def groups(data: dict, statuses) -> list:
 
 
 def is_warning(suite: dict, case: dict) -> bool:
-    return bool(case.get("message")) and suite["kind"].startswith(("src.", "sec.", "bin.", "image.", "app.", "web.smoke"))
+    return standards.is_warning(suite["kind"], case)
 
 
 def dismissed(data: dict) -> list:

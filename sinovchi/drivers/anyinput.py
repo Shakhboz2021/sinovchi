@@ -375,6 +375,21 @@ def _xml(b: bytes):
     p.Parse(b, True)
 
 
+def _no_constant(x):
+    raise ValueError(f"{x} JSON'da yo'q (RFC 8259)")
+
+
+def json_twice(raw: bytes) -> list:
+    """Bitta obyektda takrorlangan kalitlar: o'quvchi dasturlar turlicha qiymat oladi."""
+    twice = []
+
+    def pairs(items):
+        twice.extend(k for k, n in Counter(k for k, _ in items).items() if n > 1)
+        return None
+    json.loads(raw.decode("utf-8-sig"), object_pairs_hook=pairs)
+    return list(dict.fromkeys(twice))
+
+
 def check_format(p: Path, r: str, node: str | None = None, bash: str | None = None):
     """None — tekshirilmaydigan tur; "" — to'g'ri; matn — xato."""
     ext = p.suffix.lower()
@@ -420,7 +435,7 @@ def check_format(p: Path, r: str, node: str | None = None, bash: str | None = No
         return None
     try:
         if kind == "JSON":
-            json.loads(raw.decode("utf-8-sig"))
+            json.loads(raw.decode("utf-8-sig"), parse_constant=_no_constant)
         elif kind == ".toml":
             tomllib.loads(raw.decode("utf-8"))
         elif kind == ".py":
@@ -440,7 +455,7 @@ def check_format(p: Path, r: str, node: str | None = None, bash: str | None = No
     return ""
 
 
-def formats(root: Path) -> tuple:
+def formats(root: Path, seen: set | None = None) -> tuple:
     files, _ = list_files(root)
     node, bash = shutil.which("node"), shutil.which("bash")
     found, ok = [], Counter()
@@ -462,6 +477,12 @@ def formats(root: Path) -> tuple:
             found.append((sev, "format-xato", r, err))
         elif err == "":
             ok[f.suffix.lower()] += 1
+            if f.suffix.lower() == ".json":
+                twice = json_twice(f.read_bytes())
+                if twice:
+                    found.append(("warning", "json-takror-kalit", r, f"bitta obyektda takrorlangan: {', '.join(twice[:5])} (RFC 8259)"))
+                if seen is not None:
+                    seen.add("RFC 8259")
     info = f"to'g'ri fayllar: {sum(ok.values())}" + (f" ({', '.join(f'{e} {n}' for e, n in ok.most_common(8))})" if ok else "")
     return found, info, sum(ok.values())
 
@@ -480,4 +501,8 @@ def check_secrets(ctx):
 
 
 def check_formats(ctx):
-    return _each(ctx, formats)
+    seen = set()
+    out = _each(ctx, lambda root: formats(root, seen))
+    if seen:
+        ctx.covers += sorted(seen)
+    return out

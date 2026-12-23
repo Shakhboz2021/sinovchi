@@ -7,8 +7,9 @@ import re
 from urllib.parse import urlsplit
 
 from .. import http
+from . import rfc
 from ..results import Case
-from ..standards import SAST
+from ..standards import RFC_OF, SAST
 from .anyinput import TEXT_LIMIT, _decode, _each, is_env, is_sample, list_files, rel
 
 PY, JVM, DART, GO, CS, PHP, SWIFT = (".py",), (".java", ".kt", ".kts"), (".dart",), (".go",), (".cs",), (".php",), (".swift",)
@@ -41,6 +42,18 @@ RULES = [(r, e, re.compile(p, re.I if r == "sql-birlashtirish" else 0), s, m) fo
     ("csrf-o'chirilgan", JVM + PY, r"csrf\(\)\.disable\(|csrf\s*\{\s*(?:it\.)?disable\(|csrf\([^)]*disable|@csrf_exempt", "warning", "CSRF himoyasi o'chirilgan — cookie bilan kirish bo'lsa xavfli"),
     ("debug-rejim", PY, r"^\s*DEBUG\s*=\s*True\b|\.run\([^)]*debug\s*=\s*True", "warning", "Debug rejim prod'ga chiqmasin"),
     ("webview", JVM, r"setAllowUniversalAccessFromFileURLs\(\s*true|addJavascriptInterface\(|setWebContentsDebuggingEnabled\(\s*true", "warning", "WebView xavfli sozlamasi"),
+    ("jwt-tekshiruvsiz", PY, r"verify_signature['\"]?\s*[:=]\s*False|algorithms\s*=\s*\[?\s*['\"]none['\"]", "error", "JWT imzosi tekshirilmayapti yoki alg=none ruxsat etilgan"),
+    ("jwt-tekshiruvsiz", JS, r"algorithms?['\"]?\s*:\s*\[?\s*['\"]none['\"]|ignoreExpiration\s*:\s*true", "error", "JWT imzosi yoki muddati tekshirilmayapti"),
+    ("jwt-tekshiruvsiz", JVM, r"\bAlgorithm\.none\(|\.parse(?:ClaimsJwt|UnsecuredClaims)\(|setSkipSignatureVerification\(|\.unsecured\(\)", "error", "Imzosiz JWT qabul qilinadi"),
+    ("jwt-tekshiruvsiz", GO, r"UnsafeAllowNoneSignatureType|\.ParseUnverified\(", "error", "JWT imzosi tekshirilmayapti"),
+    ("jwt-tekshiruvsiz", CS, r"(?:ValidateIssuerSigningKey|RequireSignedTokens|ValidateLifetime)\s*=\s*false", "error", "JWT imzosi yoki muddati tekshirilmayapti"),
+    ("eski-tls", PY, r"PROTOCOL_(?:SSLv\d+|TLSv1(?:_1)?)\b|TLSVersion\.(?:SSLv3|TLSv1(?:_1)?)\b", "error", "TLS 1.0/1.1 taqiqlangan — kamida 1.2"),
+    ("eski-tls", JS, r"(?:min|max)Version\s*:\s*['\"]TLSv1(?:\.1)?['\"]|['\"](?:SSLv3|TLSv1(?:_1)?)_method['\"]", "error", "TLS 1.0/1.1 taqiqlangan — kamida 1.2"),
+    ("eski-tls", GO, r"\btls\.Version(?:SSL30|TLS1[01])\b", "error", "TLS 1.0/1.1 taqiqlangan — kamida 1.2"),
+    ("eski-tls", JVM, r"SSLContext\.getInstance\(\s*\"(?:SSLv3|TLSv1(?:\.1)?)\"|TlsVersion\.(?:SSL_3_0|TLS_1_[01])\b", "error", "TLS 1.0/1.1 taqiqlangan — kamida 1.2"),
+    ("eski-tls", CS, r"(?:SecurityProtocolType|SslProtocols)\.(?:Ssl3|Tls|Tls11)\b", "error", "TLS 1.0/1.1 taqiqlangan — kamida 1.2"),
+    ("oauth-eski-oqim", CODE, r"grant_type['\"]?\s*[:=,]\s*['\"]?password\b|response_type['\"]?\s*[:=,]\s*['\"]?token\b", "warning",
+     "OAuth: parol oqimi taqiqlangan, implicit tavsiya etilmaydi — Authorization Code + PKCE ga o'ting"),
     ("ochiq-http", CODE, r"['\"]http://(?!localhost|127\.|10\.|192\.168\.|0\.0\.0\.0|\[|www\.w3\.org|schemas?\.|[\w.-]*(?:example|invalid|xmlsoap|apache\.org))[\w-]+\.[\w.-]+", "warning", "Shifrlanmagan http:// manzil"),
 )]
 COMMENT = re.compile(r"^\s*(?://|#|\*|/\*|--|<!--)")
@@ -101,7 +114,7 @@ def check_sast(ctx):
     seen = set()
     out = _each(ctx, lambda root: sast(root, seen))
     # faqat shu tillar uchun qoidasi bor bandlar qamralgan hisoblanadi
-    ctx.covers += sorted({SAST[r[0]] for r in RULES if seen & set(r[1])})
+    ctx.covers += sorted({x for r in RULES if seen & set(r[1]) for x in (SAST[r[0]], *RFC_OF.get(r[0], ()))})
     return out
 
 
@@ -130,9 +143,11 @@ def dast(base: str, allowed) -> list:
     def case(name, bad, sev="failed"):
         return Case(name=name, status=sev if bad else "passed", message=bad or "")
 
+    http.check_host(base, allowed)                  # TLS ulanishi ham faqat ruxsat etilgan manzilga
+    tls = rfc.tls(u.hostname, u.port or 443) if u.scheme == "https" else []
     r = get(base + "/", Origin=PROBE_ORIGIN)
     if r.status == 0:
-        return [Case(name="stend javob berdi", status="error", message=r.error)]
+        return tls + [Case(name="stend javob berdi", status="error", message=r.error)]
     out = [case("stend javob berdi", f"server xatosi: {r.status}" if r.status >= 500 else "")]
     for path, rx, what in EXPOSED:
         x = get(root + path)
@@ -140,9 +155,8 @@ def dast(base: str, allowed) -> list:
     acao = r.headers.get("access-control-allow-origin", "")
     creds = r.headers.get("access-control-allow-credentials", "").lower() == "true"
     out.append(case("CORS", "begona manzilga cookie bilan ruxsat beradi" if acao == PROBE_ORIGIN and creds else ""))
-    cookie = r.headers.get("set-cookie", "")
-    if cookie:
-        name, low = cookie.split("=", 1)[0].strip()[:60], cookie.lower()       # cookie qiymati yozilmaydi
+    for cookie in {c.split("=", 1)[0].strip()[:60]: c for c in r.cookies}.values():
+        name, low = cookie.split("=", 1)[0].strip()[:60], cookie.partition(";")[2].lower()       # cookie qiymati yozilmaydi
         miss = [f for f in ("httponly", "samesite") + (("secure",) if u.scheme == "https" else ()) if f not in low]
         out.append(case(f"cookie bayroqlari: {name}", f"yo'q: {', '.join(miss)}" if miss else "", "skipped"))
     ver = [f"{h}: {r.headers[h]}" for h in ("server", "x-powered-by") if re.search(r"\d", r.headers.get(h, ""))]
@@ -150,7 +164,7 @@ def dast(base: str, allowed) -> list:
     local = u.hostname in ("localhost", "127.0.0.1", "::1")
     if not local:                                   # shu kompyuterdagi stendda shifrlash tekshirilmaydi
         out.append(case("HTTPS", "stend shifrlanmagan http:// da" if u.scheme == "http" else "", "skipped"))
-    return out
+    return out + tls + rfc.site(base, r, allowed)
 
 
 def check_dast(ctx):
@@ -158,6 +172,6 @@ def check_dast(ctx):
     if not cfg or not cfg.web:
         return {"status": "not_applicable", "message": "[web] base_url yo'q"}
     try:
-        return dast(cfg.web.base_url, cfg.allowed_hosts), "faqat GET so'rovlar"
+        return dast(cfg.web.base_url, cfg.allowed_hosts), "faqat o'quvchi so'rovlar (GET, HEAD)"
     except http.HostNotAllowed as e:
         return {"status": "error", "message": str(e)}

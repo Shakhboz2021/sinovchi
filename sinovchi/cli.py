@@ -691,7 +691,7 @@ def build_parser():
     sp.add_argument("run", nargs="?", default="latest")
     sp.set_defaults(fn=cmd_baseline)
 
-    sp = with_cfg(sub.add_parser("standards", help="standartlar bo'yicha qamrov: OWASP, MASVS, WCAG, CWE Top 25, ISO 25010"))
+    sp = with_cfg(sub.add_parser("standards", help="standartlar bo'yicha qamrov: OWASP, MASVS, WCAG, CWE Top 25, ISO 25010, RFC"))
     sp.add_argument("run", nargs="?", default="latest")
     sp.add_argument("--all", action="store_true", help="tekshirilmagan bandlarni ham sanab chiqish")
     sp.add_argument("--json", action="store_true")
