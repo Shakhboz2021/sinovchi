@@ -1,0 +1,23 @@
+[plugin]
+name = "any"
+api = 1
+description = "Har qanday kirish uchun: tarkib, sirlar va shaxsiy ma'lumot, format va sintaksis"
+module = "sinovchi.drivers.anyinput"
+
+[checks.inventory]
+function = "check_inventory"
+
+[checks.secrets]
+function = "check_secrets"
+
+[checks.formats]
+function = "check_formats"
+
+[kinds_catalog."src.inventory"]
+title = "Tarkib"
+
+[kinds_catalog."src.secrets"]
+title = "Sirlar va shaxsiy ma'lumot"
+
+[kinds_catalog."src.formats"]
+title = "Formatlar va sintaksis"

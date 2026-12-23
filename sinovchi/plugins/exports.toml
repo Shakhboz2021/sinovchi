@@ -1,0 +1,14 @@
+[plugin]
+name = "exports"
+api = 1
+description = "Standart formatlar: junit.xml, findings.sarif, ctrf.json"
+module = "sinovchi.exporters"
+
+[exporters.junit]
+function = "junit"
+
+[exporters.sarif]
+function = "sarif"
+
+[exporters.ctrf]
+function = "ctrf"

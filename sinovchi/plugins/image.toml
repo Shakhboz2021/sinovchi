@@ -1,0 +1,12 @@
+[plugin]
+name = "image"
+api = 1
+description = "Docker image auditi: root, env va tarixdagi sirlar, portlar, hajm"
+module = "sinovchi.drivers.imageaudit"
+
+[checks.image]
+function = "check"
+
+[kinds_catalog."image.audit"]
+title = "Docker image: audit"
+area = "app"

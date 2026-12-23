@@ -44,6 +44,8 @@ class CheckContext:
     fail_on: str
     targets: dict              # nom → {"kind", "location"}
     project: str
+    repos: dict                # nom → Path ([repos])
+    run_dir: Path              # natija papkasi (media/ va h.k. shu yerga)
     cache: dict                # bitta yugurish ichida check'lar uchun umumiy
     config: object = None      # ichki Config — shartnoma emas, faqat ichki plaginlar uchun
 

@@ -116,7 +116,7 @@ def valid_cases(cases, who: str) -> list:
     return cases
 
 
-def run_builtin(cfg: Config, k: KindConf, cache: dict) -> results.Suite:
+def run_builtin(cfg: Config, k: KindConf, cache: dict, run_dir: Path | None = None) -> results.Suite:
     """Ichki tekshiruv (driver) — plagin reyestridagi check funksiyasi."""
     suite = results.Suite(kind=k.kind, repo=k.repo or "_all", cmd=f"(ichki: {k.driver})")
     t0 = time.time()
@@ -128,6 +128,7 @@ def run_builtin(cfg: Config, k: KindConf, cache: dict) -> results.Suite:
     ctx = plugins.CheckContext(
         kind=k.kind, id=k.id, repo=k.repo, repo_path=cfg.repos[k.repo].path if k.repo in cfg.repos else None,
         options=dict(k.options), fail_on=k.fail_on, project=cfg.name, cache=cache, config=cfg,
+        repos={n: r.path for n, r in cfg.repos.items()}, run_dir=run_dir,
         targets={n: {"kind": t.kind, "location": t.location} for n, t in cfg.targets.items()})
     try:
         out = plugins.function(pl, spec["function"])(ctx)
@@ -280,7 +281,7 @@ def merge_rerun(first: results.Suite, second: results.Suite) -> results.Suite:
 
 def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results.Suite:
     if k.driver != "command":
-        return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {})
+        return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {}, run_dir)
     repo = cfg.repos[k.repo]
     suite = results.Suite(kind=k.kind, repo=k.repo, cmd=redact(shlex.join(k.cmd)))
     if "node_modules" in k.requires and not node.has_modules(repo.path):
@@ -359,6 +360,8 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     first = list(extra(run_dir, progress)) if extra else []
     from . import targets as tg
     used = {k.repo for k in chosen if k.repo in cfg.repos}
+    if any(not k.repo and k.driver != "audit" for k in chosen):     # barcha manbalarni o'qiydigan tekshiruvlar
+        used = set(cfg.repos)
     # monorepo: ichki loyiha yo'li git/arxiv ildizi ichida bo'lsa — ildiz manbasi ham qayta olinadi
     roots = {r.name for r in cfg.repos.values() if r.origin_kind
              and any(cfg.repos[u].path.is_relative_to(r.path) for u in used)}
@@ -376,10 +379,10 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         out = []
         for k in items:
             if progress:
-                progress(f"→ {k.id} ({k.repo or 'barcha ilovalar'})")
+                progress(f"→ {k.id} ({k.repo or 'hammasi'})")
             s = run_kind(cfg, k, run_dir, ctx_cache)
             if progress:
-                progress(f"  {k.id} ({k.repo or 'barcha ilovalar'}): {s.status}")
+                progress(f"  {k.id} ({k.repo or 'hammasi'}): {s.status}")
             out.append(s)
         return out
 

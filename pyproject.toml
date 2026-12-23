@@ -15,7 +15,7 @@ dependencies = []
 sinovchi = "sinovchi.cli:main"
 
 [tool.setuptools]
-packages = ["sinovchi"]
+packages = ["sinovchi", "sinovchi.drivers"]
 
 [tool.setuptools.package-data]
-sinovchi = ["schema/*.json", "plugins/*.toml"]
+sinovchi = ["schema/*.json", "plugins/*.toml", "native/*"]

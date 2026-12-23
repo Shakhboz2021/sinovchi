@@ -15,10 +15,8 @@ from urllib.parse import urlsplit
 
 from . import paths
 
-KINDS = ("source", "git", "archive", "apk", "aab", "ipa", "ios-app", "binary", "web", "api", "image")
+KINDS = ("source", "git", "archive", "apk", "aab", "ipa", "ios-app", "binary", "file", "web", "api", "image")
 SOURCE_LIKE = ("source", "git", "archive")      # natijada manba kodi papkasi
-ARTIFACTS = ("apk", "aab", "ipa", "ios-app", "binary", "image")
-LATER = {"binary": "D", "image": "D"}  # 0036 bosqichlari (ilovalar — B, tayyor)
 GIT_HOSTS = ("github.com", "gitlab.com", "bitbucket.org")
 API_HINT = re.compile(r"(openapi|swagger|api-docs)[^/]*$|\.(json|ya?ml)$", re.I)
 MAGIC = {b"\xcf\xfa\xed\xfe": "Mach-O", b"\xce\xfa\xed\xfe": "Mach-O", b"\xca\xfe\xba\xbe": "Mach-O (universal)",
@@ -89,7 +87,7 @@ def classify(thing: str, as_kind: str | None = None) -> Target:
         if as_kind not in KINDS:
             raise TargetError(f"--as: {', '.join(KINDS)} dan biri")
         loc = thing[len("docker://"):] if as_kind == "image" and thing.startswith("docker://") else thing
-        if as_kind in ("source", "archive", "apk", "aab", "ipa", "ios-app", "binary") and not Path(loc).expanduser().exists():
+        if as_kind in ("source", "archive", "apk", "aab", "ipa", "ios-app", "binary", "file") and not Path(loc).expanduser().exists():
             raise TargetError(f"topilmadi: {loc}")
         return Target(as_kind, loc, _name_from(loc), "--as bilan")
     if thing.startswith("docker://"):
@@ -117,6 +115,8 @@ def classify(thing: str, as_kind: str | None = None) -> Target:
     if p.is_dir():
         if p.suffix == ".app" and (p / "Info.plist").is_file():
             return Target("ios-app", str(p.resolve()), name, ".app papka (simulator yig'masi)")
+        if p.suffix == ".app" and (p / "Contents/Info.plist").is_file():
+            return Target("binary", str(p.resolve()), name, "macOS ilovasi (.app)")
         return Target("source", str(p.resolve()), name, "papka")
     low = p.name.lower()
     if low.endswith((".tar.gz", ".tgz", ".tar")):
@@ -125,17 +125,19 @@ def classify(thing: str, as_kind: str | None = None) -> Target:
         kind, how = _zip_kind(p)
         if kind:
             return Target(kind, str(p.resolve()), name, how)
-        raise TargetError(f"{p.name}: buzuq yoki ZIP emas")
+        return Target("file", str(p.resolve()), name, "kengaytmasi arxiv, lekin ZIP emas — formati tekshiriladi")
     try:
         head = p.read_bytes()[:4] if p.stat().st_size < 64 * 1024 ** 2 else p.open("rb").read(4)
     except OSError as e:
         raise TargetError(f"o'qib bo'lmadi: {e}") from None
     for magic, what in MAGIC.items():
         if head.startswith(magic):
+            if magic == b"\xca\xfe\xba\xbe" and p.suffix == ".class":
+                break                                    # Java class ham shu bilan boshlanadi
             return Target("binary", str(p.resolve()), name, f"bajariladigan fayl ({what})")
     if head.startswith(b"#!") and os.access(p, os.X_OK):
         return Target("binary", str(p.resolve()), name, "bajariladigan skript")
-    raise TargetError(f"{p.name}: turi aniqlanmadi — --as bilan ko'rsating ({', '.join(KINDS)})")
+    return Target("file", str(p.resolve()), name, f"fayl ({p.suffix.lower() or 'kengaytmasiz'})")
 
 
 # --- ochish ---

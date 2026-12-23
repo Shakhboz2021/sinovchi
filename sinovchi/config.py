@@ -51,13 +51,13 @@ class Repo:
 
 @dataclass
 class TargetConf:
-    """Manba kodi bo'lmagan sinov obyekti: ilova, binary, Docker image (0036 B–D)."""
+    """Manba kodi bo'lmagan sinov obyekti: ilova, binary, alohida fayl, Docker image."""
     name: str
     kind: str
     location: str
 
 
-TARGET_KINDS = ("apk", "aab", "ipa", "ios-app", "binary", "image")
+TARGET_KINDS = ("apk", "aab", "ipa", "ios-app", "binary", "file", "image")
 
 
 @dataclass
@@ -220,6 +220,8 @@ def parse(data: dict, source: Path | None = None) -> Config:
             repo = repo or ""
             if repo and (repo not in targets or targets[repo].kind not in APP_TARGETS):
                 raise ConfigError(f"{where}: repo '{repo}' — [targets] dagi ilova (apk/aab/ipa/ios-app) bo'lsin yoki bo'sh")
+        elif driver == "api" and not repo and not repos:
+            repo = ""                           # faqat API manzili berilgan — manba kodi yo'q
         elif driver in ("command", "api", "security", "i18n") or not isinstance(repo, (str, type(None))):
             if repo not in repos:
                 raise ConfigError(f"{where}: repo '{repo}' [repos] da yo'q")

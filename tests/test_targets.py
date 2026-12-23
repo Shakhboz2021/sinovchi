@@ -58,8 +58,7 @@ class ClassifyTest(TmpHome):
             self.assertEqual(self.k(thing), want, thing)
         plain = d / "notes.txt"
         plain.write_text("x")
-        with self.assertRaises(tg.TargetError):
-            self.k(plain)
+        self.assertEqual(self.k(plain), "file")          # 0004: noma'lum fayl xato emas
         self.assertEqual(self.k(plain, as_kind="binary"), "binary")
 
     def test_urls(self):

@@ -1,0 +1,12 @@
+[plugin]
+name = "binary"
+api = 1
+description = "Binary auditi: Mach-O, ELF, PE — arxitektura, himoya bayroqlari, imzo, ichidagi sirlar"
+module = "sinovchi.drivers.binaudit"
+
+[checks.binary]
+function = "check"
+
+[kinds_catalog."bin.audit"]
+title = "Binary: audit"
+area = "app"

@@ -51,6 +51,54 @@ def cmd_detect(args):
     return 0
 
 
+BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"))
+
+
+def cmd_test(args):
+    """Bir buyruqda: turini aniqlash → konfiguratsiya → yugurish → hisobot (va --video)."""
+    from . import targets as tg
+    try:
+        first = tg.classify(args.things[0], args.as_kind)
+    except tg.TargetError as e:
+        return _err(str(e))
+    args.name = _slug(args.name or first.name)
+    args.output, args.force = None, False
+    cfg_file = paths.project_config(args.name)
+    if cfg_file.exists():
+        old = config.load(cfg_file)
+        known = {str(r.path) for r in old.repos.values()} | {r.origin for r in old.repos.values()} \
+            | {t.location for t in old.targets.values()} | {old.web.base_url if old.web else "", old.api.spec if old.api else ""}
+        loc = first.location.rstrip("/") if first.kind == "web" else first.location
+        if loc not in known:
+            return _err(f"«{args.name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
+        print(f"Loyiha bor: {cfg_file}")
+    else:
+        code = cmd_init(args)
+        if code:
+            return code
+    args.config, args.project = str(cfg_file), None
+    args.kind = args.repo = args.baseline = None
+    args.json = args.quiet = False
+    print()
+    return cmd_run(args)
+
+
+def cmd_video(args):
+    return _video(runner.find_run(_cfg(args).name, args.run), args.voice, args.no_voice)
+
+
+def _video(run_dir, voice=None, silent=False):
+    from . import video as v
+    try:
+        out, notes = v.make(run_dir, voice=voice, silent=silent, progress=lambda m: print(m, flush=True))
+    except v.VideoError as e:
+        return _err(f"video tayyorlanmadi: {e}")
+    for n in notes:
+        print(f"⚠️ {n}")
+    print(f"Video: {out}")
+    return 0
+
+
 def cmd_init(args):
     from urllib.parse import urlsplit
     from . import targets as tg
@@ -109,17 +157,29 @@ def cmd_init(args):
                 print(f"  allowed_hosts ga qo'shildi: {u.hostname} — faqat dev/test stend bo'lsin")
             if it.kind == "web":
                 data["web"] = {"base_url": it.location.rstrip("/")}
-                print("  web ssenariylari: sinovchi scenario init --type web")
+                data["kinds"]["web.smoke"] = {"repo": "", "driver": "websmoke"}
+                print("  web.smoke: sahifa ochilishi, xatolar, telefon ko'rinishi; ssenariylar: sinovchi scenario init --type web")
             else:
                 data["api"] = {"base_url": f"{u.scheme}://{u.netloc}", "spec": it.location}
-                print('  contract/xavfsizlik: [kinds."be.api"] driver = "api" (repo bilan); ssenariylar: scenario init')
+                print("  be.api: OpenAPI bo'yicha faqat o'quvchi so'rovlar; ssenariylar: scenario init")
         else:
             data["targets"][key_for(it.name)] = {"kind": it.kind, "location": it.location}
             if it.kind in config.APP_TARGETS:
                 data["kinds"].setdefault("app.audit", {"repo": "", "driver": "audit"})
                 print("  app.audit: manifest/Info.plist, sirlar, ichki manzillar (barcha ilova obyektlari)")
-            else:
-                print(f"  tekshiruvlari 0036 {tg.LATER[it.kind]} bosqichida keladi (hozircha ro'yxatga olindi)")
+            elif it.kind == "binary":
+                data["kinds"]["bin.audit"] = {"repo": "", "driver": "binary"}
+                print("  bin.audit: arxitektura, himoya bayroqlari, imzo, ichidagi sirlar (ishga tushirilmaydi)")
+            elif it.kind == "image":
+                data["kinds"]["image.audit"] = {"repo": "", "driver": "image"}
+                print("  image.audit: root, sirlar, portlar, hajm (konteyner ishga tushirilmaydi)")
+    if data.get("api") and not data["repos"]:
+        data["kinds"]["be.api"] = {"repo": "", "driver": "api"}
+    if data["repos"] or any(t["kind"] != "image" for t in data["targets"].values()):
+        # har qanday kirish kamida shularni oladi; sof binary'da matn yo'q — uning sirlarini bin.audit ko'radi
+        pure = not data["repos"] and all(it.kind == "binary" and "skript" not in it.detail for it in items)
+        for kid, driver in BASELINE[:1] if pure else BASELINE:
+            data["kinds"][kid] = {"repo": "", "driver": driver}
     for sect in ("repos", "targets"):
         if not data[sect]:
             del data[sect]
@@ -206,6 +266,8 @@ def cmd_run(args):
         print("\n".join(_summary_lines(data)))
         print(f"\nChiqarish mumkinmi: {report.verdict(data)[1]}")
         print(f"Hisobot: {run_dir / 'report.html'}")
+        if args.video:
+            _video(run_dir)
     removed = runner.clean(cfg.name, cfg.keep_runs)
     if removed and not args.json:
         print(f"Eski yugurishlar o'chirildi: {len(removed)} ta (keep_runs = {cfg.keep_runs})")
@@ -272,6 +334,15 @@ def cmd_tools(args):
     import shutil
     import subprocess
     from .drivers import accept
+    if args.tool == "gapiring":
+        from . import video
+        if args.action != "link" or not args.model:
+            return _err("sinovchi tools link gapiring --model <papka> [--python <venv python>] [--voice m1|f1]")
+        try:
+            print(f"Yozildi: {video.link(args.model, args.python, args.voice)}")
+        except video.VideoError as e:
+            return _err(str(e))
+        return 0
     npm = shutil.which("npm")
     if not npm:
         return _err("npm topilmadi (Node.js kerak)")
@@ -427,7 +498,7 @@ def build_parser():
 
     sp = sub.add_parser("init", help="konfiguratsiya: papka, git URL, arxiv, apk/aab/ipa/app, binary, web/API URL, docker://image")
     sp.add_argument("things", nargs="+", metavar="OBYEKT")
-    sp.add_argument("--as", dest="as_kind", help="turini aniq ko'rsatish: source, git, archive, apk, aab, ipa, ios-app, binary, web, api, image")
+    sp.add_argument("--as", dest="as_kind", help="turini aniq ko'rsatish: source, git, archive, apk, aab, ipa, ios-app, binary, file, web, api, image")
     sp.add_argument("--ref", help="git branch yoki tag")
     sp.add_argument("--name", help="loyiha nomi")
     sp.add_argument("--output", help="fayl yo'li (sukut: ~/.config/sinovchi/projects/<nom>.toml)")
@@ -446,6 +517,7 @@ def build_parser():
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
     sp.add_argument("-q", "--quiet", action="store_true")
     sp.add_argument("--baseline", help="shu yugurish bilan solishtirish (sukut: qadalgan baza yoki oldingi)")
+    sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
     sp.set_defaults(fn=cmd_run)
 
     sp = with_cfg(sub.add_parser("verify", help="vazifani tekshirish: spec'dagi har AC uchun qabul ssenariysi + regressiya"))
@@ -464,9 +536,12 @@ def build_parser():
     sp.add_argument("--type", choices=["http", "web"], default="http")
     sp.set_defaults(fn=cmd_scenario)
 
-    sp = sub.add_parser("tools", help="yordamchi vositalar: install playwright")
-    sp.add_argument("action", choices=["install"])
-    sp.add_argument("tool", choices=["playwright"])
+    sp = sub.add_parser("tools", help="yordamchi vositalar: install playwright | link gapiring")
+    sp.add_argument("action", choices=["install", "link"])
+    sp.add_argument("tool", choices=["playwright", "gapiring"])
+    sp.add_argument("--model", help="gapiring: Gapiring v2 papkasi (runtime/ va large/)")
+    sp.add_argument("--python", help="gapiring: runtime/requirements.txt o'rnatilgan Python")
+    sp.add_argument("--voice", default="m1", help="gapiring: m1 yoki f1")
     sp.set_defaults(fn=cmd_tools)
 
     sp = with_cfg(sub.add_parser("report", help="yugurish xulosasi"))
@@ -485,6 +560,20 @@ def build_parser():
     sp.add_argument("action", choices=["show", "set", "clear"], nargs="?", default="show")
     sp.add_argument("run", nargs="?", default="latest")
     sp.set_defaults(fn=cmd_baseline)
+
+    sp = sub.add_parser("test", help="bir buyruqda: istalgan narsani aniqlash, tekshirish va hisobot")
+    sp.add_argument("things", nargs="+", metavar="OBYEKT")
+    sp.add_argument("--name", help="loyiha nomi")
+    sp.add_argument("--as", dest="as_kind", help="turini aniq ko'rsatish")
+    sp.add_argument("--ref", help="git branch yoki tag")
+    sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
+    sp.set_defaults(fn=cmd_test)
+
+    sp = with_cfg(sub.add_parser("video", help="yugurishning ovozli video xulosasi (summary.mp4)"))
+    sp.add_argument("run", nargs="?", default="latest")
+    sp.add_argument("--voice", help="m1 yoki f1")
+    sp.add_argument("--no-voice", action="store_true", help="ovozsiz")
+    sp.set_defaults(fn=cmd_video)
 
     sp = sub.add_parser("plugins", help="plaginlar: list | check [fayl …]")
     sp.add_argument("action", choices=["list", "check"], nargs="?", default="list")

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import time
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from .. import http, paths
@@ -156,7 +157,7 @@ const spec = JSON.parse(require('fs').readFileSync(specFile, 'utf8'));
 const { chromium } = require(spec.module);
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 (async () => {
-  const browser = await chromium.launch({ headless: spec.headless });
+  const browser = await chromium.launch({ headless: spec.headless, proxy: spec.proxy || undefined });
   const ctx = await browser.newContext({ viewport: spec.viewport, recordVideo: { dir: spec.videoDir, size: spec.viewport } });
   const page = await ctx.newPage();
   const t0 = Date.now();
@@ -199,6 +200,23 @@ def playwright_module() -> str | None:
     return str(p) if p.is_dir() else None
 
 
+def browser_proxy(url: str) -> dict | None:
+    """Muhitdagi proxy (HTTPS_PROXY/HTTP_PROXY, NO_PROXY) — Playwright uni o'zi olmaydi."""
+    u = urllib.parse.urlsplit(url)
+    host = u.hostname or ""
+    if host in ("localhost", "127.0.0.1", "::1") or urllib.request.proxy_bypass_environment(host):
+        return None
+    proxy = urllib.request.getproxies_environment().get(u.scheme)
+    if not proxy:
+        return None
+    p = urllib.parse.urlsplit(proxy if "://" in proxy else "http://" + proxy)
+    out = {"server": f"{p.scheme}://{p.hostname}" + (f":{p.port}" if p.port else "")}
+    if p.username:
+        out["username"] = urllib.parse.unquote(p.username)
+        out["password"] = urllib.parse.unquote(p.password or "")
+    return out
+
+
 def tools_dir() -> Path:
     return paths.data_dir() / "tools"
 
@@ -224,7 +242,7 @@ def run_web(sc: Scenario, cfg: Config, media_dir: Path, run_dir: Path) -> Outcom
         d.mkdir(parents=True, exist_ok=True)
     spec = {"module": module, "headless": cfg.web.headless, "viewport": {"width": cfg.web.viewport[0],
             "height": cfg.web.viewport[1]}, "videoDir": str(work), "shotDir": str(shots), "base": cfg.web.base_url,
-            "timeout": cfg.web.timeout, "steps": steps}
+            "timeout": cfg.web.timeout, "steps": steps, "proxy": browser_proxy(cfg.web.base_url)}
     (work / "spec.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
     (work / "run.js").write_text(WEB_JS, encoding="utf-8")
     limit = sum((s.get("timeout") or cfg.web.timeout) + 2 for s in steps) + 60

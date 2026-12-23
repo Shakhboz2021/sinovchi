@@ -1,0 +1,12 @@
+[plugin]
+name = "webcheck"
+api = 1
+description = "Web sahifa tez tekshiruvi (Playwright): ochilishi, xatolar, telefon ko'rinishi, skrinshotlar"
+module = "sinovchi.drivers.websmoke"
+
+[checks.websmoke]
+function = "check"
+
+[kinds_catalog."web.smoke"]
+title = "Web: tez tekshiruv"
+area = "web"

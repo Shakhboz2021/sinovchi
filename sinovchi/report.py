@@ -146,7 +146,7 @@ def _e(x) -> str:
     return html.escape(str(x), quote=True)
 
 
-def html_page(data: dict) -> str:
+def html_page(data: dict, video: str = "") -> str:
     level, text, reasons = verdict(data)
     s = data["summary"]
     P = ["<!doctype html><html lang=\"uz\"><head><meta charset=\"utf-8\">",
@@ -156,7 +156,10 @@ def html_page(data: dict) -> str:
          f"<div class=\"muted\">Yugurish {_e(data['run_id'])} · {_e(data['started'])} · {data['duration']:.1f} s</div>",
          f"<div class=\"verdict {level}\"><b>Chiqarish mumkinmi: {_e(text)}</b><ul>"]
     P += [f"<li>{_e(r)}</li>" for r in reasons]
-    P += ["<li>Qo'lda QA: ⏳ ko'rib chiqish kerak</li></ul></div>", "<div class=\"stats\">"]
+    P.append("<li>Qo'lda QA: ⏳ ko'rib chiqish kerak</li></ul></div>")
+    if video:
+        P.append(f"<video src=\"{_e(video)}\" controls playsinline preload=\"metadata\" style=\"max-width:100%\"></video>")
+    P.append("<div class=\"stats\">")
     for k, lab in (("cases", "testlar"), ("passed", "✅ o'tdi"), ("failed", "❌ yiqildi"), ("error", "⚠️ xato"),
                    ("skipped", "⏭ o'tkazildi"), ("flaky", "🔁 beqaror")):
         P.append(f"<div class=\"stat\">{lab}: <b>{s[k]}</b></div>")
@@ -218,5 +221,6 @@ def write(data: dict, run_dir: Path) -> tuple:
     md = run_dir / "report.md"
     hp = run_dir / "report.html"
     md.write_text(markdown(data), encoding="utf-8")
-    hp.write_text(html_page(data), encoding="utf-8")
+    video = "summary.mp4" if (run_dir / "summary.mp4").is_file() else ""
+    hp.write_text(html_page(data, video), encoding="utf-8")
     return md, hp

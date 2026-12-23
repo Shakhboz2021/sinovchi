@@ -24,6 +24,41 @@ Chiqish kodi: `0` — o'tdi, `1` — yiqilgan yoki xato bor, `2` — foydalanish
 Har yugurishdan keyin natija papkasida `report.md` va `report.html` (o'zi yetarli, tashqi resurssiz) yoziladi:
 xulosa («Chiqarish mumkinmi»), tur × repo jadvali, regressiya, xavfli joylar, yiqilgan testlar (golden rasmlari bilan).
 
+## Istalgan narsani bir buyruqda
+
+```bash
+sinovchi test ~/Dev/loyiham          # papka, repo, git URL, zip/tar, apk/aab/ipa/.app, binary, oddiy fayl,
+sinovchi test ./app.aab --video      # web yoki OpenAPI manzili, docker://image
+```
+
+Turi aniqlanadi, konfiguratsiya yoziladi, tekshiruvlar yuritiladi. Har qanday kirish kamida bazaviy tekshiruvlarni oladi:
+
+| Tur | Nima tekshiriladi |
+|---|---|
+| `src.inventory` | fayllar soni, turlari, hajmi, bitta fayl uchun sha256, juda katta fayllar, uzilgan symlink |
+| `src.secrets` | tokenlar, maxfiy kalitlar, URL ichidagi parol, PINFL/pasport/telefon/karta. Qiymat yozilmaydi — faqat joyi; `.env` ichi o'qilmaydi |
+| `src.formats` | JSON, TOML, XML/plist, Python, bash, .mjs/.cjs sintaksisi; ZIP, PDF, rasm butunligi; git konflikt belgilari |
+| `bin.audit` | Mach-O/ELF/PE: arxitektura, PIE/NX/RELRO/ASLR, imzo, mahalliy kutubxonalar, ichidagi tokenlar |
+| `image.audit` | Docker image: root, env va tarixdagi sirlar, portlar, hajm (image yo'q bo'lsa `docker pull`) |
+| `web.smoke` | sahifa kompyuter va telefon o'lchamida: status, skript xatolari, sig'ishi, sarlavhalar, skrinshotlar |
+
+Tekshirilayotgan dastur yoki konteyner ishga tushirilmaydi (loyihaning o'z testlaridan tashqari). Xato darajasidagi topilma
+yiqitadi, ogohlantirish — yo'q (`fail_on = "warning"` bilan yiqitadi). Test va namuna fayllarida daraja bir pog'ona past.
+
+Har yugurishda standart formatlar ham yoziladi: `junit.xml`, `findings.sarif`, `ctrf.json`.
+
+### Ovozli video xulosa
+
+`sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) → `summary.mp4`: 30–60 soniyalik o'zbekcha xulosa. Slaydlarni
+Playwright chizadi, ovoz — Gapiring v2 (gapi.uz; kod MIT, model CC BY 4.0), hammasi shu kompyuterda. mp4 yig'ish — faqat macOS.
+
+```bash
+sinovchi tools install playwright
+sinovchi tools link gapiring --model <gapiring-v2 papkasi> --python <venv>/bin/python --voice m1
+```
+
+Gapiring ulanmagan bo'lsa, video subtitrli va ovozsiz chiqadi.
+
 ## Regressiya
 Har yugurish bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda oldingi yugurish bilan.
 Natijada yangi yiqilgan, tuzalgan, hali yiqilgan va beqaror testlar ajratiladi.
