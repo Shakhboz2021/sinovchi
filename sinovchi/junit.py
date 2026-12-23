@@ -53,5 +53,5 @@ def parse_text(text: str) -> list:
     return cases
 
 
-def parse_file(path: Path) -> list:
+def parse_file(path: Path, repo=None) -> list:
     return parse_text(Path(path).read_text(encoding="utf-8", errors="replace"))

@@ -32,7 +32,7 @@ def _msg(lines) -> str:
     return redact("\n".join(lines).strip())[:MSG_LIMIT]
 
 
-def parse_cargo(text: str) -> list:
+def parse_cargo(text: str, repo=None) -> list:
     cases, by_key = [], {}
     target = ""
     lines = text.splitlines()
@@ -71,7 +71,7 @@ def parse_cargo(text: str) -> list:
     return cases
 
 
-def parse_clippy(text: str) -> list | None:
+def parse_clippy(text: str, repo=None) -> list | None:
     """→ [(daraja, qoida, joy, xabar)]; cargo JSON xabarlari umuman bo'lmasa None (clippy ishlamadi)."""
     out, seen, any_json = [], set(), False
     for line in text.splitlines():

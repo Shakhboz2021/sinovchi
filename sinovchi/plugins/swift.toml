@@ -1,0 +1,22 @@
+[plugin]
+name = "swift"
+api = 1
+description = "Swift Package Manager: swift test (XCTest, swift-testing)"
+module = "sinovchi.drivers.swift"
+
+[stack]
+markers = ["Package.swift"]
+priority = 90
+expected = ["be.unit"]
+notes = ["Swift: faqat SwiftPM paketlari; .xcodeproj (xcodebuild) hali qo'llanmaydi"]
+
+[stack.kinds."be.unit"]
+cmd = ["swift", "test", "--parallel", "--xunit-output", ".build/sinovchi-xunit.xml"]
+reports = [".build/sinovchi-xunit*.xml"]
+parser = "swift"
+
+[parsers.swift]
+source = "report"
+produces = "tests"
+function = "parse_xunit"
+post = "enrich"              # --parallel xunit'da sabab yo'q — XCTest log'idan qo'shiladi

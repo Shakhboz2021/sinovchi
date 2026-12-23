@@ -1,0 +1,11 @@
+[plugin]
+name = "playwright"
+api = 1
+description = "Playwright: web E2E (o'chirilgan holda qo'shiladi)"
+module = "sinovchi.drivers.playwright"
+
+[stack]
+name = "web"
+markers = ["playwright.config.*"]
+priority = 40
+function = "detect"

@@ -131,3 +131,33 @@ def collect_failures(repo: Path, test_dir: str, before: set, since: float, dest:
         except OSError:
             pass
     return moved
+
+
+# --- aniqlash ---
+
+def _read_text(p: Path, limit=400_000) -> str:
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")[:limit]
+    except OSError:
+        return ""
+
+
+def detect(repo: Path):
+    pubspec = repo / "pubspec.yaml"
+    if not (pubspec.is_file() and re.search(r"(?m)^\s*flutter\s*:", _read_text(pubspec))):
+        return None
+    res = {"kinds": {}, "notes": []}
+    spec = _read_text(pubspec)
+    kinds_found = {classify(p) for p in (repo / "test").rglob("*_test.dart")} if (repo / "test").is_dir() else set()
+    for kid, sel in (("mob.unit", "unit"), ("mob.widget", "widget"), ("mob.golden", "golden")):
+        if sel in kinds_found:
+            res["kinds"][kid] = {"cmd": ["flutter", "test", "--machine"], "parser": "flutter", "rerun": True}
+    res["kinds"]["mob.static"] = {"cmd": ["dart", "analyze", "--format=machine"], "parser": "dart-analyze"}
+    if "bloc_test" in spec:
+        res["notes"].append("bloc_test bor — bloc unit testlari")
+    has_arb = (repo / "lib").is_dir() and any((repo / "lib").glob("**/*.arb"))
+    if (repo / "l10n.yaml").is_file() or has_arb:
+        res["kinds"]["mob.i18n"] = {"driver": "i18n"}
+    if not kinds_found - {None}:
+        res["notes"].append("test/ da test fayli topilmadi")
+    return res

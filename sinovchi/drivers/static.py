@@ -103,3 +103,9 @@ def to_cases(findings: list, fail_on: str) -> tuple:
                           message="" if not findings else f"{fail_on} darajasidagi topilma yo'q"))
     msg = f"topilmalar: xato {counts['error']}, ogohlantirish {counts['warning']}, ma'lumot {counts['info']}"
     return cases, msg
+
+
+def parse_junit(path: Path, repo: Path | None = None) -> list:
+    """JUnit XML → Case'lar (yadro `junit` parser'i plagin reyestri orqali shu yerdan chaqiriladi)."""
+    from ..junit import parse_file
+    return parse_file(path)

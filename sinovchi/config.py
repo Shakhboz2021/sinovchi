@@ -8,16 +8,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import paths
-from .kinds import KINDS, base
+from . import plugins
+from .kinds import all_kinds, base
 
 NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
-STACKS = ("gradle", "maven", "flutter", "python", "node", "go", "rust", "dotnet", "swift", "web", "other")
-PARSERS = ("junit", "exit", "checkstyle", "spotbugs", "pmd", "sarif", "flutter", "dart-analyze",
-           "unittest", "pytest", "jest-json", "eslint", "go-test", "cargo", "clippy", "ruff", "trx", "swift")
-LOG_PARSERS = ("flutter", "dart-analyze", "unittest", "pytest", "jest-json", "eslint", "go-test", "cargo", "clippy",
-               "ruff")  # natija logdan o'qiladi, reports kerak emas
-STATIC_PARSERS = ("checkstyle", "spotbugs", "pmd", "sarif")
+# Steklar va parser'lar plaginlardan keladi (sinovchi.plugins): stacks(), parsers().
 DRIVERS = ("command", "api", "security", "i18n", "audit")
 APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list}
@@ -30,6 +26,18 @@ DEFAULT_HOSTS = ["localhost", "127.0.0.1", "::1"]
 
 class ConfigError(Exception):
     pass
+
+
+def stacks() -> tuple:
+    return tuple(plugins.registry().stack_names()) + ("other",)
+
+
+def parsers() -> dict:
+    """parser nomi → (plagin, tavsif)."""
+    return plugins.registry().parsers()
+
+
+HINT = " (tashqi plagin bo'lsa — `sinovchi plugins check`)"
 
 
 @dataclass
@@ -167,8 +175,8 @@ def parse(data: dict, source: Path | None = None) -> Config:
         if not isinstance(r.get("path"), str) or not r["path"]:
             raise ConfigError(f"{where}: path majburiy")
         stack = r.get("stack", "other")
-        if stack not in STACKS:
-            raise ConfigError(f"{where}: stack — {', '.join(STACKS)} dan biri")
+        if stack not in stacks():
+            raise ConfigError(f"{where}: stack — {', '.join(stacks())} dan biri" + HINT)
         ok_kind = r.get("origin_kind", "")
         if ok_kind not in ("", "git", "archive"):
             raise ConfigError(f"{where}: origin_kind — git yoki archive")
@@ -199,8 +207,8 @@ def parse(data: dict, source: Path | None = None) -> Config:
     for kid, k in (data.get("kinds") or {}).items():
         where = f'[kinds."{kid}"]'
         kbase, sep, label = kid.partition(":")
-        if kbase not in KINDS:
-            raise ConfigError(f"{where}: noma'lum test turi (ro'yxat: sinovchi kinds)")
+        if kbase not in all_kinds():
+            raise ConfigError(f"{where}: noma'lum test turi (ro'yxat: sinovchi kinds)" + HINT)
         if sep and not REPO_RX.match(label):
             raise ConfigError(f"{where}: «tur:nom» dagi nom — harf, raqam, '_' va '-' (1–40 belgi)")
         if not isinstance(k, dict):
@@ -230,9 +238,10 @@ def parse(data: dict, source: Path | None = None) -> Config:
             if pat.startswith(("/", "~")) or ".." in Path(pat).parts:
                 raise ConfigError(f"{where} reports: «{pat}» — repo ichidagi nisbiy yo'l bo'lsin")
         parser = k.get("parser", "junit" if reports else "exit")
-        if parser not in PARSERS:
-            raise ConfigError(f"{where}: parser — {', '.join(PARSERS)} dan biri")
-        if parser not in ("exit",) + LOG_PARSERS and not reports and driver == "command":
+        known = parsers()
+        if parser not in known:
+            raise ConfigError(f"{where}: parser — {', '.join(known)} dan biri" + HINT)
+        if known[parser][1]["source"] == "report" and not reports and driver == "command":
             raise ConfigError(f"{where}: parser = {parser} uchun reports kerak")
         requires = _str_list(f"{where} requires", k.get("requires", []))
         for r in requires:

@@ -1,19 +1,15 @@
-"""Swift Package Manager: `swift test --xunit-output` → JUnit XML (.build/ ichida; XCTest va swift-testing)."""
+"""Swift Package Manager: `swift test --xunit-output` → JUnit XML (.build/ ichida; XCTest va swift-testing).
+Stek tavsifi — plugins/swift.toml."""
 import re
 from pathlib import Path
 
 from ..redact import redact
 from ..results import MSG_LIMIT
 
-XUNIT = ".build/sinovchi-xunit.xml"
 
-
-def detect(repo: Path) -> dict | None:
-    if not (repo / "Package.swift").is_file():
-        return None
-    return {"kinds": {"be.unit": {"cmd": ["swift", "test", "--parallel", "--xunit-output", XUNIT],
-                                  "reports": [".build/sinovchi-xunit*.xml"], "parser": "swift"}},
-            "notes": ["Swift: faqat SwiftPM paketlari; .xcodeproj (xcodebuild) hali qo'llanmaydi"]}
+def parse_xunit(path: Path, repo=None) -> list:
+    from ..junit import parse_file
+    return parse_file(path)
 
 
 def rel_path(name: str, repo: Path) -> str:

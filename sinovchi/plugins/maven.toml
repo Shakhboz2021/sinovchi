@@ -1,0 +1,11 @@
+[plugin]
+name = "maven"
+api = 1
+description = "Maven: surefire, failsafe, checkstyle/spotbugs/pmd"
+module = "sinovchi.drivers.jvm"
+
+[stack]
+markers = ["pom.xml"]
+priority = 20
+function = "detect_maven"
+expected = ["be.unit", "be.integration", "be.api", "be.security", "be.static"]

@@ -8,20 +8,12 @@ _FINAL = {"pass": "passed", "fail": "failed", "skip": "skipped"}
 _NOISE = ("=== RUN", "=== PAUSE", "=== CONT", "--- PASS", "--- FAIL", "--- SKIP", "# ", "FAIL\t")  # sarlavha qatorlari
 
 
-def detect(repo) -> dict | None:
-    if not (repo / "go.mod").is_file():
-        return None
-    return {"kinds": {"be.unit": {"cmd": ["go", "test", "-json", "./..."], "parser": "go-test"},
-                      "be.static": {"cmd": ["go", "vet", "./..."], "parser": "exit"}},
-            "notes": []}
-
-
 def _text(lines) -> str:
     keep = [ln for ln in lines if not ln.lstrip().startswith(_NOISE)]
     return redact("".join(keep)).strip()[-MSG_LIMIT:]
 
 
-def parse_go_test(text: str) -> list:
+def parse_go_test(text: str, repo=None) -> list:
     tests, order, out = {}, [], {}            # (paket, test) → holat; chiqishlar
     pkg_fail, pkg_out, builds = {}, {}, {}    # paket darajasidagi yiqilish, chiqish; build xatolari
     for line in text.splitlines():

@@ -1,0 +1,21 @@
+[plugin]
+name = "rust"
+api = 1
+description = "Rust: cargo test, cargo clippy"
+module = "sinovchi.drivers.rust"
+
+[stack]
+markers = ["Cargo.toml"]
+priority = 70
+function = "detect"
+expected = ["be.unit", "be.static"]
+
+[parsers.cargo]
+source = "log"
+produces = "tests"
+function = "parse_cargo"
+
+[parsers.clippy]
+source = "log"
+produces = "findings"
+function = "parse_clippy"

@@ -15,21 +15,12 @@ from datetime import datetime
 from pathlib import Path
 
 from . import baseline as baseline_mod
-from . import gitguard, junit, paths, report, results
-from .config import STATIC_PARSERS, Config, KindConf
-from .drivers import dotnet, flutter, golang, node, rust, static, swift
-from .drivers import python as pyt
+from . import config, gitguard, paths, plugins, report, results
+from .config import Config, KindConf
+from .drivers import flutter, node, static
 from .redact import redact
 
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
-
-# Natija logdan o'qiladigan parser'lar: (log matni, repo) → Case'lar ...
-LOG_TESTS = {"unittest": lambda t, r: pyt.parse_unittest(t), "pytest": lambda t, r: pyt.parse_pytest(t),
-             "jest-json": node.parse_jest_json, "go-test": lambda t, r: golang.parse_go_test(t),
-             "cargo": lambda t, r: rust.parse_cargo(t)}
-# ... yoki statik tahlil topilmalari; None — vosita ishlamadi (natija o'qilmadi)
-LOG_FINDINGS = {"eslint": node.parse_eslint, "clippy": lambda t, r: rust.parse_clippy(t), "ruff": pyt.parse_ruff}
-REPORT_TESTS = {"junit": junit.parse_file, "swift": junit.parse_file, "trx": dotnet.parse_trx}   # hisobot fayllaridan Case'lar
 
 
 def _now_iso():
@@ -204,6 +195,8 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
     _redact_file(log)
 
     cases, problems, findings, static_msg = [], [], [], ""
+    pl, spec = config.parsers().get(k.parser, (None, {"source": "core"}))
+    produces = spec.get("produces", "")
     if k.parser == "flutter":
         moved = flutter.collect_failures(repo.path, test_dir, set(before or {}), t0,
                                          run_dir / "media" / fid)
@@ -214,27 +207,32 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
                 c.media = [str(f.relative_to(run_dir)) for d, f in moved if cdir == d or cdir.startswith(d + "/")]
         if moved:
             problems.append(f"golden farq rasmlari: {len(moved)} ta (repo'dan natija papkasiga ko'chirildi)")
-    elif k.parser in LOG_TESTS:
-        cases = LOG_TESTS[k.parser](log.read_text(encoding="utf-8", errors="replace"), repo.path)
+    elif spec["source"] == "log":
+        try:
+            out = plugins.function(pl, spec["function"])(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        except Exception as e:  # noqa: BLE001 — parser plagin kodi
+            out = None
+            problems.append(f"parser {k.parser}: {type(e).__name__}: {e}")
+        if produces == "tests":
+            cases = list(out or [])
+        elif out is not None:
+            cases, static_msg = static.to_cases(out, k.fail_on)
     elif k.parser == "dart-analyze":
         findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
         if findings or code == 0:
             cases, static_msg = static.to_cases(findings, k.fail_on)
-    elif k.parser in LOG_FINDINGS:
-        found = LOG_FINDINGS[k.parser](log.read_text(encoding="utf-8", errors="replace"), repo.path)
-        if found is not None:
-            cases, static_msg = static.to_cases(found, k.fail_on)
-    elif k.parser != "exit":
+    elif spec["source"] == "report":
         dest = run_dir / "reports" / fid
         parsed_any = False
         for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
             try:
-                if k.parser in REPORT_TESTS:
-                    cases += REPORT_TESTS[k.parser](rp)
+                got = plugins.function(pl, spec["function"])(rp, repo.path)
+                if produces == "tests":
+                    cases += got
                 else:
-                    findings += static.PARSERS[k.parser](rp, repo.path)
+                    findings += got
                 parsed_any = True
-            except (junit.JUnitError, static.StaticError, dotnet.TrxError, OSError) as e:
+            except Exception as e:  # noqa: BLE001 — hisobot buzuq yoki parser plagin kodi xato
                 problems.append(f"{rp.name}: {e}")
                 continue
             dest.mkdir(parents=True, exist_ok=True)
@@ -242,9 +240,12 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
             shutil.copyfile(rp, out)
             _redact_file(out)
             suite.reports.append(str(out.relative_to(run_dir)))
-        if k.parser == "swift":
-            swift.enrich(cases, log.read_text(encoding="utf-8", errors="replace"), repo.path)
-        if k.parser in STATIC_PARSERS and parsed_any:
+        if spec.get("post") and cases:
+            try:
+                plugins.function(pl, spec["post"])(cases, log.read_text(encoding="utf-8", errors="replace"), repo.path)
+            except Exception as e:  # noqa: BLE001
+                problems.append(f"parser {k.parser} (post): {type(e).__name__}: {e}")
+        if produces == "findings" and parsed_any:
             cases, static_msg = static.to_cases(findings, k.fail_on)
     suite.cases = cases
 
@@ -259,7 +260,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.status = "error"
         what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
         suite.message = f"{what}; chiqish kodi {code}" + (f"; {'; '.join(problems)}" if problems else "")
-    elif k.parser in STATIC_PARSERS + ("dart-analyze",) + tuple(LOG_FINDINGS):
+    elif k.parser == "dart-analyze" or produces == "findings":
         suite.status = results.suite_status(cases)
         suite.message = "; ".join(filter(None, [static_msg] + problems))
     else:
@@ -358,24 +359,12 @@ def select(cfg: Config, kinds=None, repos=None) -> list:
     return out
 
 
-EXPECTED = {
-    "gradle": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
-    "maven": ("be.unit", "be.integration", "be.api", "be.security", "be.static"),
-    "flutter": ("mob.unit", "mob.widget", "mob.i18n", "mob.static"),
-    "python": ("be.unit",),
-    "go": ("be.unit", "be.static"),
-    "rust": ("be.unit", "be.static"),
-    "dotnet": ("be.unit",),
-    "swift": ("be.unit",),
-}
-
-
 def gaps(cfg: Config) -> list:
     """Repo stack'iga ko'ra kutilgan, lekin konfiguratsiyada yo'q (yoki o'chirilgan) MVP turlari."""
     have = {k.kind for k in cfg.kinds.values() if k.enabled}
     want = []
     for r in cfg.repos.values():
-        for kid in EXPECTED.get(r.stack, ()):
+        for kid in plugins.registry().expected().get(r.stack, ()):
             if kid not in have and kid not in want:
                 want.append(kid)
     return want

@@ -1,0 +1,27 @@
+[plugin]
+name = "python"
+api = 1
+description = "Python: unittest, pytest, ruff"
+module = "sinovchi.drivers.python"
+
+[stack]
+markers = ["pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "pytest.ini", "requirements*.txt"]
+gate = false                 # tests/test_*.py ning o'zi ham Python loyihasi — funksiya har doim chaqiriladi
+priority = 100
+function = "detect"
+expected = ["be.unit"]
+
+[parsers.unittest]
+source = "log"
+produces = "tests"
+function = "parse_unittest"
+
+[parsers.pytest]
+source = "log"
+produces = "tests"
+function = "parse_pytest"
+
+[parsers.ruff]
+source = "log"
+produces = "findings"
+function = "parse_ruff"

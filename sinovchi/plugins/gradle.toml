@@ -1,0 +1,11 @@
+[plugin]
+name = "gradle"
+api = 1
+description = "Gradle: test, integrationTest, checkstyle/spotbugs/pmd"
+module = "sinovchi.drivers.jvm"
+
+[stack]
+markers = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"]
+priority = 10
+function = "detect_gradle"
+expected = ["be.unit", "be.integration", "be.api", "be.security", "be.static"]

@@ -10,7 +10,7 @@ from . import __version__, baseline, config, detect, paths, report, results
 from . import run as runner
 from . import scenario as scen
 from . import verify as verify_mod
-from .kinds import KINDS, title
+from .kinds import all_kinds, title
 
 ICON = {"passed": "✅", "failed": "❌", "error": "⚠️", "skipped": "⏭", "flaky": "🔁", "not_applicable": "—"}
 
@@ -30,7 +30,7 @@ def _slug(s: str) -> str:
 
 
 def cmd_kinds(args):
-    for k, v in KINDS.items():
+    for k, v in all_kinds().items():
         print(f"{k:16} {v['title']}")
     return 0
 

@@ -17,10 +17,11 @@ from . import results as _results
 from . import run as _run
 from . import scenario as _scenario
 from . import verify as _verify
+from .drivers.static import to_cases as _to_cases
 from .kinds import title as kind_title
+from .plugins import API_VERSION
 from .redact import redact
-
-API_VERSION = 1
+from .results import Case
 ConfigError = _config.ConfigError
 ScenarioError = _scenario.ScenarioError
 ACCEPTANCE_KIND = _verify.KIND
@@ -28,9 +29,15 @@ STATUS_WORD = dict(_report.WORD)
 OK_STATUSES = ("passed", "flaky", "skipped", "not_applicable")   # yugurish «o'tdi» deb hisoblanadigan holatlar
 
 __all__ = ["API_VERSION", "VERSION", "ConfigError", "ScenarioError", "ACCEPTANCE_KIND", "STATUS_WORD", "OK_STATUSES",
-           "kind_title", "redact", "config_path", "propose_config", "write_config", "load_config", "run", "verify",
+           "Case", "findings_to_cases", "kind_title", "redact", "config_path", "propose_config", "write_config", "load_config", "run", "verify",
            "find_run", "read_results", "verdict", "render_html", "scenarios_dir", "init_scenarios", "load_scenarios",
            "spec_acs"]
+
+
+def findings_to_cases(findings: list, fail_on: str = "error") -> tuple:
+    """Statik tahlil topilmalari [(daraja: error|warning|info, qoida, joy, xabar)] → (Case'lar, xulosa matni).
+    Plagin parser'lari topilmalarni shu ko'rinishda qaytaradi."""
+    return _to_cases(findings, fail_on)
 
 
 def config_path(name: str) -> Path:

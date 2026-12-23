@@ -1,0 +1,21 @@
+[plugin]
+name = "dotnet"
+api = 1
+description = ".NET: dotnet test (TRX)"
+module = "sinovchi.drivers.dotnet"
+
+[stack]
+markers = ["*.sln", "*.slnx", "*.csproj", "*.fsproj", "*.vbproj"]
+priority = 80
+expected = ["be.unit"]
+notes = [".NET: TRX hisobotlari TestResults/ ga yoziladi — .gitignore'da bo'lmasa natija «error» (repo'da iz)"]
+
+[stack.kinds."be.unit"]
+cmd = ["dotnet", "test", "--logger", "trx"]
+reports = ["**/TestResults/*.trx"]
+parser = "trx"
+
+[parsers.trx]
+source = "report"
+produces = "tests"
+function = "parse_trx"

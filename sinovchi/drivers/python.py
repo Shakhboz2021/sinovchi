@@ -27,7 +27,7 @@ def _ut_ids(name: str, ident: str) -> tuple:
     return cls, name
 
 
-def parse_unittest(text: str) -> list:
+def parse_unittest(text: str, repo=None) -> list:
     cases, order, pending = {}, [], None
     lines = text.splitlines()
     for line in lines:
@@ -98,7 +98,7 @@ def _pt_ids(node: str) -> tuple:
     return path, name
 
 
-def parse_pytest(text: str) -> list:
+def parse_pytest(text: str, repo=None) -> list:
     cases, order = {}, []
     for line in text.splitlines():
         m = _PT_LINE.match(line)
@@ -212,3 +212,30 @@ def parse_ruff(text: str, repo: Path) -> list | None:
                 out.append(("error", x.get("code") or "syntax", f"{where}:{row}", str(x.get("message", ""))))
             return out
     return None
+
+
+# --- aniqlash ---
+
+def detect(repo: Path):
+    if not is_python(repo):
+        return None
+    res = {"kinds": {}, "notes": []}
+    tdir = test_dir(repo)
+    py = interpreter(repo)
+    env = {"PYTHONDONTWRITEBYTECODE": "1"}  # __pycache__ qoldirmaslik
+    if uses_pytest(repo):
+        res["kinds"]["be.unit"] = {"cmd": [py, "-m", "pytest", "-v", "-rfE", "-p", "no:cacheprovider"],
+                                   "parser": "pytest", "env": env}
+    elif tdir:
+        res["kinds"]["be.unit"] = {"cmd": [py, "-m", "unittest", "discover", "-s", tdir, "-v"],
+                                   "parser": "unittest", "env": env}
+    else:
+        res["notes"].append("Python: test papkasi (tests/, test/) topilmadi")
+    if py != "python3":
+        res["notes"].append(f"Python: virtual muhit ishlatiladi — {py}")
+    if uses_ruff(repo):
+        res["kinds"]["be.static"] = {"cmd": [ruff_bin(repo), "check", "--output-format=json", "--no-cache", "."],
+                                     "parser": "ruff"}
+    else:
+        res["notes"].append("Python: ruff sozlanmagan — statik tahlil qo'shilmadi (mypy hali qo'llanmaydi)")
+    return res

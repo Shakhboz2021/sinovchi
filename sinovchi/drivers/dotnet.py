@@ -10,19 +10,10 @@ NS = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 _OUTCOME = {"Passed": "passed", "PassedButRunAborted": "passed", "Failed": "failed", "NotExecuted": "skipped",
             "Inconclusive": "skipped", "NotRunnable": "skipped", "Pending": "skipped"}
 _DUR = re.compile(r"^(\d+):(\d+):(\d+(?:\.\d+)?)$")
-PROJECT_GLOBS = ("*.sln", "*.slnx", "*.csproj", "*.fsproj", "*.vbproj")
 
 
 class TrxError(Exception):
     pass
-
-
-def detect(repo: Path) -> dict | None:
-    if not any(any(repo.glob(g)) for g in PROJECT_GLOBS):
-        return None
-    return {"kinds": {"be.unit": {"cmd": ["dotnet", "test", "--logger", "trx"],
-                                  "reports": ["**/TestResults/*.trx"], "parser": "trx"}},
-            "notes": [".NET: TRX hisobotlari TestResults/ ga yoziladi — .gitignore'da bo'lmasa natija «error» (repo'da iz)"]}
 
 
 def _seconds(v: str | None) -> float:
@@ -30,7 +21,7 @@ def _seconds(v: str | None) -> float:
     return round(int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)), 3) if m else 0.0
 
 
-def parse_trx(path: Path) -> list:
+def parse_trx(path: Path, repo=None) -> list:
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError) as e:

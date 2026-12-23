@@ -1,0 +1,17 @@
+[plugin]
+name = "flutter"
+api = 1
+description = "Flutter: flutter test --machine (unit/widget/golden), dart analyze, i18n"
+module = "sinovchi.drivers.flutter"
+
+[stack]
+markers = ["pubspec.yaml"]
+priority = 30
+function = "detect"
+expected = ["mob.unit", "mob.widget", "mob.i18n", "mob.static"]
+
+[parsers.flutter]
+source = "core"
+
+[parsers.dart-analyze]
+source = "core"

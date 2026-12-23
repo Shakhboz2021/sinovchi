@@ -29,5 +29,11 @@ def base(kid: str) -> str:
     return kid.split(":", 1)[0]
 
 
+def all_kinds() -> dict:
+    """Ichki turlar + plaginlar e'lon qilgan turlar (`[kinds_catalog]`)."""
+    from .plugins import registry
+    return {**KINDS, **registry().kinds()}
+
+
 def title(kind: str) -> str:
-    return KINDS.get(base(kind), {}).get("title", kind)
+    return all_kinds().get(base(kind), {}).get("title", kind)

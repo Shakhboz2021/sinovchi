@@ -1,0 +1,34 @@
+# Yadro parser'lari: chiqish kodi, JUnit XML, statik tahlil hisobotlari (Checkstyle, SpotBugs, PMD, SARIF).
+[plugin]
+name = "core"
+api = 1
+description = "Umumiy formatlar: chiqish kodi, JUnit XML, Checkstyle, SpotBugs, PMD, SARIF"
+module = "sinovchi.drivers.static"
+
+[parsers.exit]
+source = "core"
+
+[parsers.junit]
+source = "report"
+produces = "tests"
+function = "parse_junit"
+
+[parsers.checkstyle]
+source = "report"
+produces = "findings"
+function = "checkstyle"
+
+[parsers.spotbugs]
+source = "report"
+produces = "findings"
+function = "spotbugs"
+
+[parsers.pmd]
+source = "report"
+produces = "findings"
+function = "pmd"
+
+[parsers.sarif]
+source = "report"
+produces = "findings"
+function = "sarif"

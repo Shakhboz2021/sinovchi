@@ -1,0 +1,24 @@
+# Tavsif plagini namunasi: stek to'liq TOML'da, kod faqat parser uchun.
+[plugin]
+name = "go"
+api = 1
+description = "Go: go test -json, go vet"
+module = "sinovchi.drivers.golang"
+
+[stack]
+markers = ["go.mod"]
+priority = 60
+expected = ["be.unit", "be.static"]
+
+[stack.kinds."be.unit"]
+cmd = ["go", "test", "-json", "./..."]
+parser = "go-test"
+
+[stack.kinds."be.static"]
+cmd = ["go", "vet", "./..."]
+parser = "exit"
+
+[parsers.go-test]
+source = "log"
+produces = "tests"
+function = "parse_go_test"
