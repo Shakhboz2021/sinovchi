@@ -332,3 +332,30 @@ def registry() -> Registry:
 
 def reset():
     _CACHE.clear()
+
+
+def verify(p: Plugin) -> list:
+    """Plagin to'liq tekshiruvi (modul import qilinadi): xatolar ro'yxati."""
+    names = [s["function"] for s in p.parsers.values() if s.get("function")]
+    names += [s["post"] for s in p.parsers.values() if s.get("post")]
+    names += [s["function"] for s in list(p.checks.values()) + list(p.exporters.values())]
+    if p.stack and p.stack["function"]:
+        names.append(p.stack["function"])
+    errors = []
+    for n in names:
+        try:
+            function(p, n)
+        except PluginError as e:
+            errors.append(str(e))
+            if "modul" in str(e):
+                break
+    if p.stack:
+        from .kinds import KINDS
+        known = set(KINDS) | {k for q in registry().plugins.values() for k in q.kinds_catalog} | set(p.kinds_catalog)
+        parsers_known = set(registry().parsers()) | set(p.parsers)
+        for kid, k in p.stack["kinds"].items():
+            if kid.split(":", 1)[0] not in known:
+                errors.append(f"{p.name}: [stack.kinds] — noma'lum tur «{kid}»")
+            if k.get("parser") and k["parser"] not in parsers_known:
+                errors.append(f"{p.name}: [stack.kinds.\"{kid}\"] — noma'lum parser «{k['parser']}»")
+    return errors

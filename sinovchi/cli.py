@@ -365,6 +365,48 @@ def cmd_clean(args):
     return 0
 
 
+def cmd_plugins(args):
+    from . import plugins as pl
+    reg = pl.registry()
+    if args.action == "list":
+        rows = [{"name": p.name, "source": p.source, "api": p.api, "path": str(p.path), "description": p.description,
+                 "provides": p.provides()} for p in reg.plugins.values()]
+        if args.json:
+            print(json.dumps({"api": pl.API_VERSION, "mode": pl.mode(), "user_dir": str(pl.user_dir()),
+                              "plugins": rows, "warnings": reg.warnings, "problems": reg.problems},
+                             ensure_ascii=False, indent=2))
+            return 0
+        print(f"Plaginlar (API {pl.API_VERSION}; foydalanuvchi papkasi: {pl.user_dir()}"
+              + ("; rejim: faqat ichki" if pl.mode() == "builtin" else "") + ")")
+        for r in rows:
+            print(f"  {r['name']:12} {pl.SOURCES[r['source']]:13} {', '.join(r['provides']) or '—'}")
+        for w in reg.warnings:
+            print(f"  ⚠️ {w}")
+        for e in reg.problems:
+            print(f"  ❌ {e}")
+        return 0
+    errors = list(reg.problems)
+    if args.paths:
+        for f in args.paths:
+            try:
+                p = pl.read(Path(f).expanduser().resolve(), "user")
+            except pl.PluginError as e:
+                errors.append(str(e))
+                continue
+            errors += pl.verify(p)
+            print(f"{p.name}: {', '.join(p.provides()) or 'hech narsa bermaydi'}")
+    else:
+        for p in reg.plugins.values():
+            errors += pl.verify(p)
+    for w in reg.warnings:
+        print(f"⚠️ {w}")
+    for e in errors:
+        print(f"❌ {e}")
+    if not errors:
+        print(f"Plaginlar to'g'ri ({len(reg.plugins)} ta yuklangan" + (f", {len(args.paths)} ta fayl tekshirildi" if args.paths else "") + ")")
+    return 1 if errors else 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="sinovchi", description="QA vositasi: test to'plamlarini yuritadi va natijani yig'adi.")
     p.add_argument("--version", action="version", version=f"sinovchi {__version__}")
@@ -443,6 +485,12 @@ def build_parser():
     sp.add_argument("action", choices=["show", "set", "clear"], nargs="?", default="show")
     sp.add_argument("run", nargs="?", default="latest")
     sp.set_defaults(fn=cmd_baseline)
+
+    sp = sub.add_parser("plugins", help="plaginlar: list | check [fayl …]")
+    sp.add_argument("action", choices=["list", "check"], nargs="?", default="list")
+    sp.add_argument("paths", nargs="*", help="check: tekshiriladigan tavsif fayl(lar)i")
+    sp.add_argument("--json", action="store_true", help="list: JSON bilan")
+    sp.set_defaults(fn=cmd_plugins)
 
     sp = with_cfg(sub.add_parser("runs", help="yugurishlar ro'yxati"))
     sp.set_defaults(fn=cmd_runs)

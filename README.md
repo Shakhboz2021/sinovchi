@@ -228,6 +228,51 @@ Ilova ishga tushirilmaydi — faylning o'zi o'qiladi (faqat stdlib, tashqi vosit
 Og'irlik: yuqori → testni yiqitadi; `fail_on = "warning"` bo'lsa o'rta ham yiqitadi; qolganlari ogohlantirish (skipped).
 Topilgan sir hisobotga yozilmaydi — faqat turi va fayl nomi.
 
+## Plaginlar
+
+Steklar (aniqlash), parser'lar, ichki tekshiruvlar va hisobot eksporti — plaginlar. Ichkilari `sinovchi/plugins/*.toml`
+da; o'zingiznikini `~/.config/sinovchi/plugins/` ga qo'ying (`<nom>.toml` yoki `<nom>/plugin.toml` + Python modul)
+yoki `sinovchi.plugins` entry point'li paket sifatida o'rnating.
+
+```toml
+# ~/.config/sinovchi/plugins/zig.toml — faqat tavsif, kodsiz
+[plugin]
+name = "zig"
+api = 1
+
+[stack]
+markers = ["build.zig"]
+
+[stack.kinds."be.unit"]
+cmd = ["zig", "build", "test"]
+parser = "exit"
+```
+
+Kodli plagin (`<nom>/plugin.toml` + `module = "plugin.py"`) quyidagilarni berishi mumkin:
+
+| Bo'lim | Funksiya | Qaytaradi |
+|---|---|---|
+| `[stack]` `function` | `detect(repo: Path)` | `{"kinds": {...}, "notes": [...]}` yoki `None` |
+| `[parsers.X]` `source = "log"` | `fn(log_matni, repo)` | `produces = "tests"` → `[api.Case]`; `"findings"` → `[(daraja, qoida, joy, xabar)]` |
+| `[parsers.X]` `source = "report"` | `fn(fayl: Path, repo)` | xuddi shunday (`reports` glob'idagi har fayl uchun) |
+| `[checks.X]` | `fn(ctx: CheckContext)` | `(cases, xabar)` yoki `{"cases", "message", "status", "repo"}` |
+| `[exporters.X]` | `fn(results: dict, run_dir: Path)` | — (xato yugurishni buzmaydi) |
+| `[kinds_catalog."hudud.nom"]` | — | yangi tur ID: `title`, `area` |
+
+Check'dan foydalanish: `[kinds."be.license"] driver = "licenses"`. Plagin kodi faqat `from sinovchi import api`
+(`api.Case`, `api.findings_to_cases`, `api.redact`) ga tayansin.
+
+```bash
+sinovchi plugins            # yuklanganlar: manba, nima beradi, ogohlantirishlar
+sinovchi plugins check      # barchasini to'liq tekshirish (modul import, funksiyalar, tur/parser nomlari)
+sinovchi plugins check ~/.config/sinovchi/plugins/zig.toml
+SINOVCHI_PLUGINS=builtin sinovchi run …   # faqat ichki plaginlar (CI'da toza muhit)
+```
+
+Xavfsizlik: plagin — oddiy Python kod, siz o'rnatgan narsa. Tekshirilayotgan repo ichidagi plaginlar **hech qachon**
+yuklanmaydi. Foydalanuvchi plagini ichki plagin nomini olsa, uni almashtiradi (ogohlantirish bilan); boshqa nom
+to'qnashuvlari — xato, plagin yuklanmaydi. Buzuq plagin boshqalarga xalal bermaydi: sababi `plugins check` da.
+
 ## Qabul ssenariylari (`verify`)
 
 Vazifa spec'idagi har qabul mezoni (`- [ ] **AC1** — …` yoki `- **AC1** …`) uchun TOML ssenariy yoziladi —
