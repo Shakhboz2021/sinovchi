@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import baseline as baseline_mod
-from . import config, gitguard, paths, plugins, results
+from . import config, dismiss, gitguard, paths, plugins, results
 from .config import Config, KindConf
 from .drivers import flutter, node, static
 from .redact import redact
@@ -396,6 +396,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     run.suites.sort(key=lambda s: (order.get(s.kind, 0), s.repo))
     run.suites = first + run.suites
     run.gaps = gaps(cfg) if not kinds and not repos and not only_extra else []
+    dismiss.apply(cfg.name, run.suites)
     run.regression, reg_suite = baseline_mod.regression(cfg.name, run.to_dict(), baseline)
     run.suites.append(reg_suite)
     run.duration = time.time() - t0

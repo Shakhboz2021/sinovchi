@@ -91,6 +91,18 @@ bin/sinovchi diff -p demo                 # oxirgi ikki yugurish
 bin/sinovchi baseline -p demo set latest  # joriy holatni baza qilib qadash (clean uni o'chirmaydi)
 bin/sinovchi baseline -p demo clear
 ```
+Statik topilma («qoida @ fayl:qator») yo'qolsa va tekshiruv bajarilgan bo'lsa — tuzalgan hisoblanadi. Oddiy test yo'qolsa — o'chirilgan.
+
+### Bu xato emas
+Noto'g'ri topilma sababi bilan yopiladi: chiqarishni to'smaydi, keyingi yugurishlarda ham yopiq turadi, hisobotda sababi ko'rinadi.
+```bash
+bin/sinovchi dismiss -p demo "tls-tekshiruvsiz @ dev/stub.py:12" --reason "ichki sinov stendi"
+bin/sinovchi dismiss -p demo                                   # belgilanganlar ro'yxati
+bin/sinovchi dismiss -p demo "tls-tekshiruvsiz @ dev/stub.py:12" --undo # qaytarish
+```
+Bitta belgi bitta topilmaga ketadi va xabari aynan mos bo'lishi kerak: yangisi yoki o'zgargani yana chiqadi. Yiqilgan testni yopib bo'lmaydi.
+Belgilar `~/.config/sinovchi/projects/<nom>.dismissed.json` da, tekshirilayotgan repoga yozilmaydi.
+
 `rerun = true` bo'lgan turda yiqilgan testlar bir marta qayta yuritiladi (Flutter'da faqat yiqilgan fayllar);
 ikkinchi urinishda o'tganlari «beqaror» (flaky) deb belgilanadi.
 

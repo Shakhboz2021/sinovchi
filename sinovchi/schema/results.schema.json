@@ -222,6 +222,12 @@
         "message": {
           "type": "string"
         },
+        "dismissed": {
+          "type": "string"
+        },
+        "was": {
+          "$ref": "#/$defs/status"
+        },
         "media": {
           "type": "array",
           "items": {

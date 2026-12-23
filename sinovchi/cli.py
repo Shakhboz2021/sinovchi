@@ -6,7 +6,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import __version__, baseline, config, detect, handoff, paths, report, results
+from . import __version__, baseline, config, detect, dismiss, handoff, paths, report, results
 from . import run as runner
 from . import scenario as scen
 from . import verify as verify_mod
@@ -491,6 +491,32 @@ def cmd_baseline(args):
     return 0
 
 
+def cmd_dismiss(args):
+    cfg = _cfg(args)
+    if not args.finding:
+        items = dismiss.load(cfg.name)
+        for x in items:
+            print(f"{x['kind']} · {x['repo']} · {x['name']}\n   sababi: {x['reason']}  ({x['when'][:10]})")
+        print(f"Jami belgilangan: {len(items)}")
+        return 0
+    d = runner.find_run(cfg.name, args.run)
+    data = results.read(d / "results.json")
+    try:
+        if args.undo:
+            n = dismiss.undo(cfg.name, data, args.finding, args.kind, args.repo)
+        else:
+            n = dismiss.add(cfg.name, data, args.finding, args.reason or "", args.kind, args.repo)
+    except ValueError as e:
+        return _err(str(e))
+    data = dismiss.reapply(cfg.name, d)
+    runner.export(data, d)
+    print(f"{'Belgi olindi' if args.undo else 'Xato emas deb belgilandi'}: {n} ta")
+    print(f"Chiqarish mumkinmi: {report.verdict(data)[1]}")
+    if any(d.glob("summary*.mp4")):
+        print("Video eski natijani aytadi: sinovchi video bilan qayta tayyorlang")
+    return 0
+
+
 def cmd_runs(args):
     cfg = _cfg(args)
     for r in runner.list_runs(cfg.name):
@@ -637,6 +663,15 @@ def build_parser():
     sp.add_argument("action", choices=["show", "set", "clear"], nargs="?", default="show")
     sp.add_argument("run", nargs="?", default="latest")
     sp.set_defaults(fn=cmd_baseline)
+
+    sp = with_cfg(sub.add_parser("dismiss", help="topilmani «xato emas» deb sababi bilan yopish (bo'sh — ro'yxat)"))
+    sp.add_argument("finding", nargs="?", metavar="TOPILMA", help="to'liq nomi: \"qoida @ fayl:qator\"")
+    sp.add_argument("--reason", help="nega xato emas (majburiy)")
+    sp.add_argument("--undo", action="store_true", help="belgini olib tashlash")
+    sp.add_argument("--run", default="latest", help="qaysi yugurish (sukut: oxirgisi)")
+    sp.add_argument("--kind", help="faqat shu tur")
+    sp.add_argument("--repo", help="faqat shu repo")
+    sp.set_defaults(fn=cmd_dismiss)
 
     sp = sub.add_parser("test", help="bir buyruqda: istalgan narsani aniqlash, tekshirish va hisobot")
     sp.add_argument("things", nargs="+", metavar="OBYEKT")

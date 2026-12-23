@@ -49,13 +49,14 @@ def choose(project: str, current: str, explicit: str | None = None):
 
 
 def _cases(data: dict) -> dict:
+    """kalit → holatlar ro'yxati (bir faylda bir qoidadan bir nechta topilma bo'lishi mumkin)."""
     out = {}
     for s in data.get("suites", []):
         if s["kind"] == "regression":
             continue
         for c in s.get("cases", []):
             key = (s["kind"], s["repo"], c.get("classname", ""), _LINE.sub("", c["name"]))
-            out[key] = c["status"]
+            out.setdefault(key, []).append("dismissed" if c.get("dismissed") else c["status"])
     return out
 
 
@@ -69,20 +70,33 @@ def label(key: tuple) -> str:
 
 
 def compare(cur: dict, base: dict) -> dict:
+    """Topilma («qoida @ joy») tuzatilsa ro'yxatdan yo'qoladi — tekshiruv bajarilgan bo'lsa bu «tuzaldi».
+    Oddiy test esa yo'qolsa tuzalgan emas, o'chirilgan. «Xato emas» deb yopilgani ham tuzalgan emas."""
     common = _pairs(cur) & _pairs(base)
     a = {k: v for k, v in _cases(base).items() if k[:2] in common}
     b = {k: v for k, v in _cases(cur).items() if k[:2] in common}
-    new_fail = sorted(k for k, v in b.items() if v in BAD and a.get(k) not in BAD)
-    fixed = sorted(k for k, v in b.items() if v not in BAD and a.get(k) in BAD)
-    still = sorted(k for k, v in b.items() if v in BAD and a.get(k) in BAD)
-    flaky = sorted(k for k, v in b.items() if v == "flaky")
+    ran = {(s["kind"], s["repo"]) for s in cur.get("suites", []) if s.get("status") not in ("error", "not_applicable")}
+    new_fail, fixed, still = [], [], []
+    for k in sorted(set(a) | set(b)):
+        was, now = sum(v in BAD for v in a.get(k, [])), sum(v in BAD for v in b.get(k, []))
+        if " @ " in k[3]:
+            gone = was - now - b.get(k, []).count("dismissed") if k[:2] in ran else 0
+            new_fail += [k] * max(0, now - was)
+            fixed += [k] * max(0, gone)
+            still += [k] * min(was, now)
+        elif now:
+            (still if was else new_fail).append(k)
+        elif was and k in b:
+            fixed.append(k)
+    flaky = sorted(k for k, v in b.items() if "flaky" in v)
+    tests_a, tests_b = ({k for k in x if " @ " not in k[3]} for x in (a, b))
     return {
         "new_failures": [label(k) for k in new_fail],
         "fixed": [label(k) for k in fixed],
         "still_failing": [label(k) for k in still],
         "flaky": [label(k) for k in flaky],
-        "new_tests": len(set(b) - set(a)),
-        "removed_tests": len(set(a) - set(b)),
+        "new_tests": len(tests_b - tests_a),
+        "removed_tests": len(tests_a - tests_b),
         "compared_suites": len(common),
     }
 

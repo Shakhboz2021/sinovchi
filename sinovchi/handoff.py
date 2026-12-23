@@ -43,6 +43,11 @@ def is_warning(suite: dict, case: dict) -> bool:
     return bool(case.get("message")) and suite["kind"].startswith(("src.", "sec.", "bin.", "image.", "app.", "web.smoke"))
 
 
+def dismissed(data: dict) -> list:
+    """«Xato emas» deb yopilganlar: [(tur, joy, sababi)]. Yashirilmaydi — hisobotda turadi."""
+    return [(s["kind"], split_name(c["name"])[1], c["dismissed"]) for s in data["suites"] for c in s["cases"] if c.get("dismissed")]
+
+
 def broken(data: dict) -> list:
     """Umuman bajarilmagan tekshiruvlar."""
     return [s for s in data["suites"] if s["status"] == "error" and not any(c["status"] in report.BAD for c in s["cases"])]
@@ -93,6 +98,24 @@ def _card(g: dict, lang: str) -> str:
     return "".join(P) + "</div>"
 
 
+def _since(data: dict, lang: str) -> list:
+    reg = data.get("regression") or {}
+    if not reg.get("baseline") or "fixed" not in reg:
+        return []
+    new = reg["new_failures"]
+    P = [f"<h2>{_e(tr('p.prev', lang))}</h2><p>"
+         + _e(tr("p.prev.n", lang, fixed=len(reg["fixed"]), new=len(new), still=len(reg["still_failing"]))) + "</p>"]
+    if new:
+        rows = []
+        for x in new[:MAX_PLACES]:
+            kind, _, name = x.split(" · ", 2)
+            rows.append(f"<li>{_e(kind_title(kind, lang))}: <code>{_e(split_name(name)[1])}</code></li>")
+        P.append(f"<p class=mut>{_e(tr('p.prev.new', lang))}:</p><ul>{''.join(rows)}</ul>")
+        if len(new) > MAX_PLACES:
+            P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(new) - MAX_PLACES))}</p>")
+    return P
+
+
 def person(data: dict, lang: str) -> str:
     level = report.verdict(data)[0]
     s = data["summary"]
@@ -106,7 +129,7 @@ def person(data: dict, lang: str) -> str:
          f"<title>{_e(tr('p.title', lang))}: {_e(data['project'])}</title><style>{CSS}</style></head><body><main>",
          f"<h1>{_e(tr('p.title', lang))}: {_e(data['project'])}</h1><div class=mut>{_e(data['started'][:16].replace('T', ' '))}</div>",
          f"<div class=v style=\"--c:var(--{level})\">{_e(verdict(level, lang))}</div><p>{_e(nums)}.</p>",
-         f"<h2>{_e(tr('p.fix', lang))}</h2>"]
+         *_since(data, lang), f"<h2>{_e(tr('p.fix', lang))}</h2>"]
     P += [_card(g, lang) for g in bad]
     for x in off:
         head, todo, why = off_text(x, lang)
@@ -115,6 +138,13 @@ def person(data: dict, lang: str) -> str:
         P.append(f"<p>{_e(tr('p.none', lang))}</p>")
     if warn:
         P += [f"<h2>{_e(tr('p.look', lang))}</h2>"] + [_card(g, lang) for g in warn]
+    skip = dismissed(data)
+    if skip:
+        P.append(f"<h2>{_e(tr('p.off', lang))} <span class=n>· {len(skip)}</span></h2><ul>"
+                 + "".join(f"<li><code>{_e(w)}</code><br><span class=mut>{_e(tr('p.off.why', lang))}: {_e(why)}</span></li>" for _, w, why in skip[:30])
+                 + "</ul>")
+        if len(skip) > 30:
+            P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(skip) - 30))}</p>")
     kinds = list(dict.fromkeys(kind_title(x["kind"], lang) for x in data["suites"] if x["kind"] != "regression" and x["status"] != "not_applicable"))
     if kinds:
         P.append(f"<h2>{_e(tr('l.kinds', lang))}</h2><p>{_e(', '.join(kinds))}</p>")
@@ -210,6 +240,10 @@ def fix_md(data: dict) -> str:
     if warn:
         L += ["## Review", ""]
         section(warn)
+    skip = dismissed(data)
+    if skip:
+        L += [f"## Marked as not a problem ({len(skip)})", "", "A person closed these findings with a reason. Leave them alone.", ""]
+        L += [f"- `{clean(w)}` (check `{k}`): {clean(why)}" for k, w, why in skip[:40]] + [""]
     if left <= 0:
         L += [f"Only the first {MAX_FIX} entries are listed. The full list is in results.json.", ""]
     L += ["## How to verify", ""]

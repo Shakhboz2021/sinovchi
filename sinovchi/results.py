@@ -19,6 +19,8 @@ class Case:
     duration: float = 0.0
     message: str = ""
     media: list = field(default_factory=list)
+    dismissed: str = ""     # «xato emas» sababi
+    was: str = ""           # belgilashdan oldingi holat
 
 
 @dataclass
@@ -88,7 +90,16 @@ def _clean(d: dict) -> dict:
     d["duration"] = round(d.get("duration", 0.0), 3)
     for c in d.get("cases", []):
         c["duration"] = round(c.get("duration", 0.0), 3)
+        for k in ("dismissed", "was"):
+            if not c.get(k):
+                c.pop(k, None)
     return d
+
+
+def from_dict(data: dict) -> Run:
+    return Run(project=data.get("project", ""), run_id=data.get("run_id", ""), started=data.get("started", ""), finished=data.get("finished", ""),
+               duration=data.get("duration", 0.0), regression=data.get("regression"), gaps=list(data.get("gaps", [])),
+               suites=[Suite(**{**s, "cases": [Case(**c) for c in s["cases"]]}) for s in data["suites"]])
 
 
 def suite_status(cases: list) -> str:

@@ -97,6 +97,9 @@ def markdown(data: dict) -> str:
             L.append(f"- {head}: {len(items)}")
             L += [f"  - {x}" for x in items[:30]]
         L.append(f"- Yangi testlar: {reg.get('new_tests', 0)}, yo'qolgan: {reg.get('removed_tests', 0)}")
+    off = [(c["name"], c["dismissed"]) for su in data["suites"] for c in su["cases"] if c.get("dismissed")]
+    if off:
+        L += ["", f"## Xato emas deb belgilangan: {len(off)}"] + [f"- {n} — {why}" for n, why in off[:50]]
     rk = risks(data)
     L += ["", "## Xavfli joylar"] + ([f"- {r}" for r in rk] if rk else ["- topilmadi"])
     L += ["", "## Yiqilgan testlar"]
@@ -185,6 +188,9 @@ def html_page(data: dict, videos=()) -> str:
             P.append(f"<details{' open' if key == 'new_failures' and items else ''}><summary>{head}: {len(items)}</summary>"
                      + ("<ul>" + "".join(f"<li>{_e(x)}</li>" for x in items[:100]) + "</ul>" if items else "")
                      + "</details>")
+    off = [(c["name"], c["dismissed"]) for su in data["suites"] for c in su["cases"] if c.get("dismissed")]
+    if off:
+        P.append(f"<h2>Xato emas deb belgilangan: {len(off)}</h2><ul>" + "".join(f"<li>{_e(n)} — {_e(why)}</li>" for n, why in off[:100]) + "</ul>")
     rk = risks(data)
     P.append("<h2>Xavfli joylar</h2><ul>" + ("".join(f"<li>{_e(r)}</li>" for r in rk) or "<li>topilmadi</li>") + "</ul>")
     P.append("<h2>Yiqilgan testlar</h2>")
