@@ -92,6 +92,10 @@ Sinovçi o'zi hech narsa yubormaydi, lekin bulutdagi yordamchi o'qigan natijasin
 
 ### Ovozli video xulosa
 
+Raqamlar aralashtirilmaydi (video va odam sahifasida): loyihaning o'z testlari darajasi bo'yicha (unit, integratsion va API, UI, E2E), yurmaganlari alohida;
+qoida tekshiruvlari topilma soni va standarti bilan (CWE, OWASP, MASVS, WCAG, RFC). Har muammoda tuzatilmasa nima bo'lishi mumkinligi aytiladi.
+Daraja to'plam turidan olinadi: unit to'plami ichidagi boshqa xil test ham unit deb sanaladi.
+
 `sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) uch tilda video yasaydi: `summary.mp4` (uz), `summary.ru.mp4`,
 `summary.en.mp4`; bittasi kerak bo'lsa — `--lang ru`. Slaydlarni Playwright chizadi, ovoz: o'zbekcha — Gapiring v2 (gapi.uz; kod MIT,
 model CC BY 4.0), ruscha va inglizcha — macOS ovozlari (`tts.toml` da `voice_ru`, `voice_en` bilan almashtiriladi). Hammasi shu

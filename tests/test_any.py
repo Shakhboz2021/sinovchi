@@ -279,9 +279,10 @@ class VideoTest(TmpHome):
     def test_script_follows_result(self):
         sl = video.script(sample_data())
         said = " ".join(s["say"] for s in sl)
-        self.assertIn("Jami 4 ta tekshiruv", said)
+        self.assertIn("2 tadan 2 tasi o'tdi", said)
+        self.assertNotIn("Jami", said)                       # test va topilma bir songa qo'shilmaydi
         self.assertIn("hozircha chiqarmang", said)
-        self.assertEqual([s["kind"] for s in sl], ["title", "numbers", "kinds", "problem", "problem", "list", "end"])
+        self.assertEqual([s["kind"] for s in sl], ["title", "tests", "off", "checks", "problem", "problem", "list", "end"])
         d = sample_data()
         d["suites"] = [{**d["suites"][1], "status": "passed"}]
         d["suites"][0]["cases"].pop()

@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from . import config, paths, report, standards
-from .lang import LANGS, NAMES, RAW, explain, kind_title, reason, split_name, topic, tr, verdict
+from .lang import LANGS, NAMES, RAW, explain, kind_title, reason, risk, split_name, topic, tr, verdict
 from .redact import redact
 
 MAX_PLACES, MAX_FIX = 6, 80
@@ -60,6 +60,12 @@ def off_text(suite: dict, lang: str) -> tuple:
     return tr("p.notrun", lang), tr("p.notrun.todo", lang), clean(reason(report._first(suite.get("message"), 300), lang))
 
 
+def danger(g: dict, lang: str) -> str:
+    """Guruh tuzatilmasa nima bo'lishi mumkin."""
+    from . import levels
+    return risk(g["topic"], lang, levels.of(g["kinds"]) if g["topic"] == "test" else "")
+
+
 # --- odam uchun ---
 
 CSS = """
@@ -88,6 +94,7 @@ def _card(g: dict, lang: str) -> str:
     head, todo = explain(g["topic"], lang)
     items, shown = g["items"], set()
     P = [f"<div class=card><h3>{_e(head)} <span class=n>· {len(items)}</span></h3>",
+         f"<p><b>{_e(tr('risk', lang))}:</b> {_e(danger(g, lang))}</p>"
          f"<p><b>{_e(tr('p.todo', lang))}:</b> {_e(todo)}</p><p class=mut>{_e(tr('p.where', lang))}:</p><ul>"]
     for i in items[:MAX_PLACES]:
         msg = ""
@@ -125,6 +132,29 @@ def _since(data: dict, lang: str) -> list:
         P.append(f"<p class=mut>{_e(tr(head, lang))}:</p><ul>{''.join(rows)}</ul>")
         if len(names) > MAX_PLACES:
             P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(names) - MAX_PLACES))}</p>")
+    return P
+
+
+def _meaning(data: dict, lang: str) -> list:
+    """Raqamlar tushuntirib: test darajalari va qoida tekshiruvlari alohida."""
+    from . import levels
+    P, rows, rules = [], levels.tests(data), levels.checks(data)
+    if any(r["ran"] for r in rows):
+        P.append(f"<h2>{_e(tr('l.tests', lang))}</h2><ul>")
+        for r in rows:
+            v = [tr("lv.ok", lang, ok=r["passed"], all=r["all"])] if r["all"] else []
+            v += [tr(f"lv.{x}", lang, n=r[y]) for x, y in (("bad", "failed"), ("skip", "skipped"), ("broken", "broken")) if r[y]]
+            P.append(f"<li><b>{_e(tr('lv.' + r['id'], lang))}</b> <span class=mut>({_e(tr('lw.' + r['id'], lang))})</span>: "
+                     f"{_e(', '.join(v) or tr('lv.off', lang))}</li>")
+        P.append(f"</ul><p class=mut>{_e(tr('l.tests.by', lang))}</p>")
+    if rules:
+        P.append(f"<h2>{_e(tr('l.checks', lang))}</h2><ul>")
+        for r in rules:
+            n = r["bad"] + r["warn"]
+            v = tr("lv.off", lang) if r["broken"] else tr("l.found", lang, n=n) if n else tr("l.clean", lang)
+            by = f" <span class=mut>({_e(tr('l.by', lang, list=', '.join(r['by'])))})</span>" if r["by"] else ""
+            P.append(f"<li><b>{_e(kind_title(r['kind'], lang))}</b>: {_e(v)}{by}</li>")
+        P.append("</ul>")
     return P
 
 
@@ -177,16 +207,11 @@ def person(data: dict, lang: str) -> str:
     level = report.verdict(data)[0]
     s = data["summary"]
     bad, warn, off = groups(data, report.BAD), groups(data, ("skipped",)), broken(data)
-    nums = tr("numbers", lang, all=s["cases"], ok=s["passed"])
-    if s["failed"] + s["error"]:
-        nums += tr("numbers.bad", lang, n=s["failed"] + s["error"])
-    if s["skipped"]:
-        nums += tr("numbers.skip", lang, n=s["skipped"])
     P = [f"<!doctype html><html lang={lang}><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">"
          f"<title>{_e(tr('p.title', lang))}: {_e(data['project'])}</title><style>{CSS}</style></head><body><main>",
          f"<h1>{_e(tr('p.title', lang))}: {_e(data['project'])}</h1><div class=mut>{_e(data['started'][:16].replace('T', ' '))}</div>",
-         f"<div class=v style=\"--c:var(--{level})\">{_e(verdict(level, lang))}</div><p>{_e(nums)}.</p>",
-         *_since(data, lang), f"<h2>{_e(tr('p.fix', lang))}</h2>"]
+         f"<div class=v style=\"--c:var(--{level})\">{_e(verdict(level, lang))}</div>",
+         *_meaning(data, lang), *_since(data, lang), f"<h2>{_e(tr('p.fix', lang))}</h2>"]
     P += [_card(g, lang) for g in bad]
     for x in off:
         head, todo, why = off_text(x, lang)
@@ -202,9 +227,6 @@ def person(data: dict, lang: str) -> str:
                  + "</ul>")
         if len(skip) > 30:
             P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(skip) - 30))}</p>")
-    kinds = list(dict.fromkeys(kind_title(x["kind"], lang) for x in data["suites"] if x["kind"] != "regression" and x["status"] != "not_applicable"))
-    if kinds:
-        P.append(f"<h2>{_e(tr('l.kinds', lang))}</h2><p>{_e(', '.join(kinds))}</p>")
     if any("covers" in x for x in data["suites"]):
         P.append(f"<h2>{_e(tr('p.std', lang))}</h2><ul>"
                  + "".join(f"<li>{_e(_std_line(s, lang))}</li>" for s in standards.coverage(data) if s["relevant"] and s["key"] != "iso")
@@ -269,7 +291,7 @@ def fix_md(data: dict) -> str:
         nonlocal left
         for g in gs:
             head, todo = explain(g["topic"], "en")
-            L.extend([f"### {head} ({len(g['items'])})", "", f"What to do: {todo}", ""])
+            L.extend([f"### {head} ({len(g['items'])})", "", f"What could happen: {danger(g, 'en')}", "", f"What to do: {todo}", ""])
             seen = {}
             for i in g["items"]:
                 key = (i["kind"], i["repo"], i["rule"], i["message"]) if i["rule"] else (id(i),)

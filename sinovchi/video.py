@@ -17,9 +17,9 @@ import wave
 from base64 import b64encode
 from pathlib import Path
 
-from . import handoff, paths, report, results
+from . import handoff, levels, paths, report, results
 from .kinds import title
-from .lang import LANGS, RAW, explain, join, kind_title, tr, verdict
+from .lang import LANGS, RAW, explain, join, kind_title, risk, tr, verdict
 from .redact import redact
 
 NATIVE = Path(__file__).parent / "native"
@@ -86,9 +86,45 @@ def spoken(kind: str, lang: str = "uz") -> str:
     return t if t.split()[0].isupper() else t[0].lower() + t[1:]
 
 
+def _low(t: str) -> str:
+    return t if t[:2].isupper() or t[1:2].isdigit() else t[0].lower() + t[1:]
+
+
+def _refs(g: dict, n: int = 3) -> str:
+    """Muammo qaysi band bo'yicha: « · CWE-798, A07:2025»."""
+    refs = list(dict.fromkeys(r for i in g["items"] for r in i["refs"]))[:n]
+    return " · " + ", ".join(refs) if refs else ""
+
+
+def _explained(data: dict, lang: str) -> list:
+    """Raqamlar tushuntirib: test darajalari → qoida tekshiruvlari → standartlar."""
+    out, rows, rules, stds = [], levels.tests(data), levels.checks(data), levels.used(data)
+    ran = [r for r in rows if r["ran"]]
+    if ran:
+        say = [tr("say.tests", lang)]
+        for r in ran:
+            name = tr(f"lv.{r['id']}", lang)
+            say.append((tr("say.level", lang, name=name, what=tr(f"lw.{r['id']}", lang), all=r["all"], ok=r["passed"])
+                        + (tr("say.bad", lang, n=r["failed"]) if r["failed"] else "") + (tr("say.skip", lang, n=r["skipped"]) if r["skipped"] else "")
+                        + (tr("say.broken", lang, n=r["broken"]) if r["broken"] else "")
+                        if r["all"] else tr("say.level.no", lang, name=name)) + ".")
+        out.append({"kind": "tests", "rows": ran, "say": " ".join(say)})
+        off = [r["id"] for r in rows if not r["ran"]]
+        if off:
+            out.append({"kind": "off", "rows": off, "say": tr("say.off", lang, list=join([_low(tr(f"lv.{x}", lang)) for x in off], lang)) + " "
+                        + tr("say.off.risk", lang, list=join([tr(f"off.{x}", lang) for x in off], lang))})
+    if rules:
+        hit = [spoken(r["kind"], lang) for r in rules if r["bad"] or r["warn"]]
+        say = tr("say.checks", lang, n=len(rules)) + (tr("say.checks.bad", lang, list=join(hit[:4], lang)) if hit else
+                                                      "." if any(r["broken"] for r in rules) else tr("say.checks.ok", lang))
+        out.append({"kind": "checks", "rows": rules[:10], "say": say + ("" if stds else " " + tr("say.std.none", lang))})
+    if stds:
+        out.append({"kind": "standards", "rows": stds, "say": tr("say.std", lang, list=join([x["name"].split(" (")[0] for x in stds], lang))})
+    return out
+
+
 def script(data: dict, lang: str = "uz") -> list:
     """Slaydlar: [{kind, say, …}]. Faqat haqiqiy natijadan, taxminsiz."""
-    s = data["summary"]
     level = report.verdict(data)[0]
     text = verdict(level, lang)
     suites = [x for x in data["suites"] if x["kind"] != "regression"]
@@ -98,25 +134,11 @@ def script(data: dict, lang: str = "uz") -> list:
     head = tr("head.warn", lang, n=nwarn) if soft else tr(f"head.{level}", lang)
     out = [{"kind": "title", "level": level, "name": data["project"], "text": text, "run": data["run_id"],
             "say": tr("checked", lang, name=data["project"].replace("-", " ")) + " " + head}]
-    say = tr("numbers", lang, all=s["cases"], ok=s["passed"])
-    if s["failed"] + s["error"]:
-        say += tr("numbers.bad", lang, n=s["failed"] + s["error"])
-    if s["skipped"]:
-        say += tr("numbers.skip", lang, n=s["skipped"])
-    out.append({"kind": "numbers", "s": s, "say": say + "."})
-    kinds = {}
-    for x in suites:
-        kinds.setdefault(x["kind"], []).append(x["status"])
-    rows = [(k, "failed" if any(v in report.BAD for v in st) else st[0]) for k, st in kinds.items()]
-    fell = [spoken(k, lang) for k, st in rows if st == "failed"]
-    if rows:
-        say = (tr("kinds.bad", lang, list=join(fell[:4], lang)) if fell else
-               tr("kinds.ok", lang, n=len(rows), list=join([spoken(k, lang) for k, _ in rows][:5], lang)))
-        out.append({"kind": "kinds", "rows": [(kind_title(k, lang), st) for k, st in rows][:10], "say": say})
+    out += _explained(data, lang)
     for x in broken[:2]:
         head, _, why = handoff.off_text(x, lang)
-        out.append({"kind": "problem", "tag": kind_title(x["kind"], lang), "name": head, "msg": why, "level": "error",
-                    "say": tr("broken", lang, title=head, kind=spoken(x["kind"], lang))})
+        out.append({"kind": "problem", "tag": kind_title(x["kind"], lang), "name": head, "msg": why, "level": "error", "risk": "" if x["cases"] else risk("build", lang),
+                    "say": tr("broken", lang, title=head, kind=spoken(x["kind"], lang)) + ("" if x["cases"] else " " + risk("build", lang))})
     for n, g in enumerate(bad[:3], 1):
         title_, todo = explain(g["topic"], lang)
         i = g["items"][0]
@@ -124,14 +146,14 @@ def script(data: dict, lang: str = "uz") -> list:
             msg = i["where"] + "\n" + i["message"]
         else:
             msg = "\n".join(x["where"] for x in g["items"][:7]) + (f"\n+{len(g['items']) - 7}" if len(g["items"]) > 7 else "")
-        out.append({"kind": "problem", "tag": join([kind_title(k, lang) for k in g["kinds"][:2]], lang) + f" · {len(g['items'])}", "name": title_,
-                    "msg": msg, "level": "failed", "say": tr("problem", lang, i=n, title=title_, todo=todo)})
+        out.append({"kind": "problem", "tag": join([kind_title(k, lang) for k in g["kinds"][:2]], lang) + f" · {len(g['items'])}" + _refs(g), "name": title_,
+                    "msg": msg, "level": "failed", "risk": handoff.danger(g, lang), "say": tr("problem", lang, i=n, title=title_, risk=handoff.danger(g, lang), todo=todo)})
     if len(bad) > 3:
         out[-1]["say"] += " " + tr("more", lang, n=len(bad) - 3)
     if warns:
-        items = [f"{explain(g['topic'], lang)[0]} · {len(g['items'])}" for g in warns]
-        out.append({"kind": "list", "head": tr("l.warn", lang), "items": items[:7],
-                    "more": tr("l.more", lang, n=len(items) - 7) if len(items) > 7 else "", "say": tr("warn", lang, n=nwarn)})
+        items = [(f"{explain(g['topic'], lang)[0]} · {len(g['items'])}{_refs(g, 1)}", handoff.danger(g, lang)) for g in warns]
+        out.append({"kind": "list", "head": tr("l.warn", lang), "items": items[:5],
+                    "more": tr("l.more", lang, n=len(items) - 5) if len(items) > 5 else "", "say": tr("warn", lang, n=nwarn)})
     shots = [m for x in suites for c in x["cases"] for m in c.get("media", []) if m.lower().endswith(IMG)]
     shots = list(dict.fromkeys(shots))[:3]
     if shots:
@@ -150,7 +172,7 @@ def script(data: dict, lang: str = "uz") -> list:
 
 COLOR = {"yes": "#3fb950", "conditional": "#d29922", "no": "#f85149", "passed": "#3fb950", "failed": "#f85149", "error": "#f85149",
          "flaky": "#d29922", "skipped": "#d29922", "not_applicable": "#8b949e"}
-MARK = {"yes": "✓", "conditional": "!", "no": "✕", "passed": "✓", "failed": "✕", "error": "!", "flaky": "~", "skipped": "–",
+MARK = {"yes": "✓", "conditional": "!", "no": "✕", "passed": "✓", "failed": "✕", "error": "!", "flaky": "~", "skipped": "!",
         "not_applicable": "–"}
 CSS = """
 *{box-sizing:border-box;margin:0}body{width:1920px;height:1080px;overflow:hidden;background:#0d1117;color:#e6edf3;
@@ -162,9 +184,12 @@ font-family:-apple-system,system-ui,'Segoe UI',Roboto,sans-serif}
 line-height:1;font-variant-numeric:tabular-nums}.num span{font-size:38px;color:#8b949e}
 .rows{display:grid;grid-template-columns:1fr 1fr;gap:20px 48px}.row{display:flex;gap:24px;align-items:center;font-size:42px}
 .dot{flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:36px;font-weight:800;color:#0d1117}
+.risk{font-size:38px;line-height:1.35}.risk b{color:#d29922}.row i,.l i,li i{display:block;font-style:normal;font-size:30px;color:#8b949e;margin-top:4px}u{text-decoration:none}
+.lv{display:flex;flex-direction:column;gap:18px}.l{display:flex;gap:28px;align-items:center;background:#161b22;border-radius:22px;padding:20px 32px}
+.l>div:nth-child(2){flex:1}.l b{font-size:42px}.l>span{font-size:36px;text-align:right;line-height:1.3}.s{font-size:32px;color:#8b949e}
 .name{font-size:56px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
 pre{background:#161b22;border-radius:22px;padding:36px;font:32px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
-max-height:430px;overflow:hidden}li{font-size:40px;margin:14px 0;overflow-wrap:anywhere;list-style:none}
+max-height:360px;overflow:hidden}li{font-size:40px;margin:14px 0;overflow-wrap:anywhere;list-style:none}
 .shots{display:flex;gap:40px;justify-content:center;align-items:center}.shots img{max-height:640px;max-width:1100px;border-radius:18px}
 #sub{position:absolute;left:0;right:0;bottom:0;min-height:190px;padding:34px 160px 46px;background:#010409;display:grid;place-items:center;
 text-align:center;font-size:44px;line-height:1.35}#bar{position:absolute;left:0;bottom:0;height:8px;background:#58a6ff}
@@ -180,7 +205,8 @@ window.show = (i, p, total) => {
       e.style.opacity = q; e.style.transform = `translateY(${(1 - q) * 30}px)`;
     });
   });
-  document.getElementById('sub').textContent = window.subs[i];
+  const sub = document.getElementById('sub'), say = window.subs[i];
+  sub.textContent = say; sub.style.fontSize = say.length > 330 ? '29px' : say.length > 210 ? '34px' : '';
   document.getElementById('bar').style.width = total * 100 + '%';
 };
 """
@@ -201,25 +227,43 @@ def slide_html(sl: dict, run_dir: Path, lang: str = "uz") -> str:
     k = sl["kind"]
     if k == "title":
         b = f"{_dot(sl['level'], True)}<h1 class=a>{_e(sl['name'])}</h1><div class='m a'>{_e(sl['text'])}</div><div class='m a'>{_e(sl['run'])}</div>"
-    elif k == "numbers":
-        s = sl["s"]
-        cells = [(t("l.all"), s["cases"], "#e6edf3"), (t("l.ok"), s["passed"], COLOR["passed"]),
-                 (t("l.bad"), s["failed"] + s["error"], COLOR["failed"] if s["failed"] + s["error"] else "#8b949e"),
-                 (t("l.skip"), s["skipped"], COLOR["skipped"] if s["skipped"] else "#8b949e")]
-        b = f"<h2 class=a>{t('l.result')}</h2><div class=nums>" + "".join(
-            f"<div class='num a'><b style='color:{c}'>{v}</b><span>{n}</span></div>" for n, v, c in cells) + "</div>"
-    elif k == "kinds":
-        b = f"<h2 class=a>{t('l.kinds')}</h2><div class=rows>" + "".join(
-            f"<div class='row a'>{_dot(st).replace(' a', '', 1)}<span>{_e(n)}</span></div>" for n, st in sl["rows"]) + "</div>"
+    elif k == "tests":
+        b = f"<h2 class=a>{t('l.tests')}</h2><div class=lv>"
+        for r in sl["rows"]:
+            st = "failed" if r["failed"] or r["broken"] else "passed" if r["passed"] else "skipped"
+            v = [f"<u style='color:{COLOR['passed']}'>{t('lv.ok', ok=r['passed'], all=r['all'])}</u>"] if r["all"] else []
+            v += [f"<u style='color:{COLOR[c]}'>{t(f'lv.{x}', n=r[y])}</u>"
+                  for x, y, c in (("bad", "failed", "failed"), ("skip", "skipped", "skipped"), ("broken", "broken", "failed")) if r[y]]
+            b += (f"<div class='l a'>{_dot(st).replace(' a', '', 1)}<div><b>{t('lv.' + r['id'])}</b><i>{t('lw.' + r['id'])}</i></div>"
+                  f"<span>{'<br>'.join(v) or t('lv.off')}</span></div>")
+        b += f"</div><div class='s a'>{t('l.tests.by')}</div>"
+    elif k == "off":
+        b = f"<h2 class=a>{t('l.off')}</h2><div class=lv>" + "".join(
+            f"<div class='l a'>{_dot('not_applicable').replace(' a', '', 1)}<div><b>{t('lv.' + x)}</b><i>{t('lw.' + x)}</i>"
+            f"<i style='color:{COLOR['skipped']}'>{t('l.off.risk', what=tr('off.' + x, lang))}</i></div></div>" for x in sl["rows"]) + "</div>"
+    elif k == "checks":
+        b = f"<h2 class=a>{t('l.checks')}</h2><div class=rows>"
+        for r in sl["rows"]:
+            n, st = r["bad"] + r["warn"], "error" if r["broken"] else "failed" if r["bad"] else "skipped" if r["warn"] else "passed"
+            v = t("lv.off") if r["broken"] else t("l.found", n=n) if n else t("l.clean")
+            by = " · " + t("l.by", list=", ".join(r["by"])) if r["by"] else ""
+            b += f"<div class='row a'>{_dot(st).replace(' a', '', 1)}<div>{_e(kind_title(r['kind'], lang))}<i><u style='color:{COLOR[st]}'>{v}</u>{by}</i></div></div>"
+        b += "</div>"
+    elif k == "standards":
+        b = f"<h2 class=a>{t('p.std')}</h2><div class=lv>" + "".join(
+            f"<div class='l a'>{_dot('skipped' if r['found'] else 'passed').replace(' a', '', 1)}<div><b>{_e(r['name'])}</b><i>{_e(r['version'])}</i></div>"
+            f"<span>{t('l.std', seen=r['seen'], all=r['all'])}<br><u style='color:{COLOR['skipped' if r['found'] else 'passed']}'>"
+            f"{t('l.std.bad', n=r['found']) if r['found'] else t('l.clean')}</u></span></div>" for r in sl["rows"]) + "</div>"
     elif k == "problem":
         lines = [x for x in (sl["msg"] or "").splitlines() if x.strip()]
         if lines and lines[0].startswith("Traceback"):
             lines = lines[-6:]                           # xato matni oxirida
         b = (f"<div class='m a'>{_e(sl['tag'])}</div><div class='name a' style='color:{COLOR['failed']}'>{_e(sl['name'][:160])}</div>"
+             + (f"<div class='risk a'><b>{t('risk')}:</b> {_e(sl['risk'])}</div>" if sl.get("risk") else "")
              + (f"<pre class=a>{_e(chr(10).join(lines[:9])[:620])}</pre>" if lines else ""))
     elif k == "list":
         b = f"<h2 class=a>{_e(sl['head'])}</h2><ul style='padding:0'>" + "".join(
-            f"<li class=a><span style='color:{COLOR['skipped']}'>●</span> {_e(x if len(x) <= 80 else x[:79] + "…")}</li>" for x in sl["items"]) + "</ul>" + (
+            f"<li class=a><span style='color:{COLOR['skipped']}'>●</span> {_e(x if len(x) <= 92 else x[:91] + "…")}<i>{_e(r)}</i></li>" for x, r in sl["items"]) + "</ul>" + (
             f"<div class='m a'>{_e(sl['more'])}</div>" if sl["more"] else "")
     elif k == "shots":
         b = "<div class=shots>"
@@ -408,7 +452,7 @@ def make(run_dir: Path, voice=None, silent=False, progress=None, lang: str = "uz
         starts, at = [], 0.0
         for i, n in enumerate(read):
             starts.append(at + 0.35)
-            hold = {"problem": 2.0, "list": 2.0, "shots": 1.5}.get(slides[i]["kind"], 0.0)   # ekrandagi matnni o'qishga
+            hold = {"problem": 2.0, "list": 5.0, "shots": 1.5, "checks": 2.0, "off": 1.0, "standards": 1.5}.get(slides[i]["kind"], 0.0)   # ekrandagi matnni o'qishga
             at += 0.35 + n + PAUSE + hold
         total = at + 0.6
         begins = [s - 0.35 for s in starts]
