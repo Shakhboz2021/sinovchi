@@ -175,6 +175,7 @@ class TroubleTest(TmpHome):
         s = self.attempt(self.METAL, self.CLONE, self.CLONE)
         self.assertEqual((s.status, s.cases), ("error", []))
         self.assertIn("-downloadComponent MetalToolchain", s.message)
+        self.assertTrue(s.message.startswith("Xcode'ning"), s.message)
         self.assertEqual(s.message.count("https://git.example.invalid/a/kit — login"), 1)
 
     def test_code_error_is_named_next_to_setup(self):
