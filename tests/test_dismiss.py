@@ -46,7 +46,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(level, "conditional")
         self.assertIn("brauzer", why[0])
         d["regression"].update(baseline="r1", fixed=[], new_failures=[], still_failing=[])
-        for lang, word in (("uz", "bu safar yurmagan"), ("ru", "в этот раз нет"), ("en", "did not run this time")):
+        for lang, word in (("uz", "bu safar run bo&#x27;lmagan"), ("ru", "в этот раз нет"), ("en", "did not run this time")):
             page = "".join(handoff._since(d, lang))
             self.assertIn(word, page)
             self.assertIn("brauzer", page)
@@ -113,7 +113,7 @@ class DismissTest(TmpHome):
         self.assertIn("sec.sast (hammasi): passed", log)     # jurnal ham yopilganini biladi
         self.assertIn("xato emas: 2", log)
 
-        # keyingi yugurishda, qatorlar siljiganda ham amal qiladi va «tuzaldi» emas
+        # keyingi run'da, qatorlar siljiganda ham amal qiladi va «tuzaldi» emas
         (self.repo / "a.py").write_text("\n\n" + (self.repo / "a.py").read_text())
         self.cli("run")
         self.assertEqual(self.bad(), [])
@@ -125,7 +125,7 @@ class DismissTest(TmpHome):
         self.assertEqual(len(self.bad()), 1)
         self.assertEqual(len(self.last()[1]["regression"]["new_failures"]), 1)
 
-        # qaytarish: birinchi yugurish avvalgi holiga keladi
+        # qaytarish: birinchi run avvalgi holiga keladi
         rid = original["run_id"]
         for n in (first, second):
             self.assertEqual(self.cli("dismiss", n, "--undo", "--run", rid)[0], 0)

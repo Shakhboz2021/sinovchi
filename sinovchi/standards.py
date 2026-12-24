@@ -214,5 +214,5 @@ def coverage(data: dict) -> list:
 
 
 def has_marks(data: dict) -> bool:
-    """Eski yugurishlarda qamrov yozilmagan."""
+    """Eski run'larda qamrov yozilmagan."""
     return any("covers" in s for s in data["suites"])

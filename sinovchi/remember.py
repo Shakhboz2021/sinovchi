@@ -1,7 +1,7 @@
 """Loyiha xotirasi: ro'yxatdan chiqarilgan loyiha qayta qo'shilganda noldan boshlanmasin.
 
 `<data_dir>/profiles/<loyiha>/`: `config.toml` — oxirgi sozlama, `init.toml` — avtomatik aniqlangani, `memory.json` — oxirgi
-o'rganish va yugurishdagi holat, `bases/` — yugurish paytidagi fayllar belgisi (`run --changed` shundan beri nima o'zgarganini biladi).
+o'rganish va run'dagi holat, `bases/` — run paytidagi fayllar belgisi (`run --changed` shundan beri nima o'zgarganini biladi).
 Fayllarning o'zi haqidagi xarita loyiha ichida: `.sinovchi/` (atlas.py). Bu yerga fayl mazmuni yozilmaydi.
 """
 import json
@@ -64,7 +64,7 @@ def _slim(m: dict) -> dict:
 
 
 def keep_run(cfg, maps: dict, run_id: str, full: dict) -> None:
-    """full: {tur id: {"sig": sozlama belgisi, "failed": yiqilganlar}} — shu yugurishda to'liq bajarilganlar (`run --changed` asosi)."""
+    """full: {tur id: {"sig": sozlama belgisi, "failed": yiqilganlar}} — shu run'da to'liq bajarilganlar (`run --changed` asosi)."""
     m = read(cfg.name)
     kinds = {**(m.get("full") or {}), **{k: {"run": run_id, **v} for k, v in full.items()}}
     d = _bases(cfg.name)
@@ -77,7 +77,7 @@ def keep_run(cfg, maps: dict, run_id: str, full: dict) -> None:
 
 
 def base(project: str, run_id: str) -> dict | None:
-    """Yugurish paytidagi fayllar: {ildiz: {fayl: {"h", "f"}}}."""
+    """Run paytidagi fayllar: {ildiz: {fayl: {"h", "f"}}}."""
     try:
         d = json.loads((_bases(project) / f"{run_id}.json").read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else None
@@ -204,7 +204,7 @@ def about(cfg, maps: dict, olds: dict, d: dict) -> dict:
 
 
 def target_maps(cfg, context: str, last: dict | None = None) -> list:
-    """apk, fayl, web, image uchun `<nom>.sinovchi`. last — oxirgi yugurish xulosasi (berilmasa, eskisi qoladi)."""
+    """apk, fayl, web, image uchun `<nom>.sinovchi`. last — oxirgi run xulosasi (berilmasa, eskisi qoladi)."""
     items = list(cfg.targets.values())
     if cfg.web:
         items.append(targets.Target("web", cfg.web.base_url, "web"))

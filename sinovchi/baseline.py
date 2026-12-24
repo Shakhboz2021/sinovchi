@@ -1,6 +1,6 @@
-"""Regressiya: joriy yugurishni bazaga (qadalgan baza yoki oldingi yugurish) solishtirish.
+"""Regressiya: joriy run'ni bazaga (qadalgan baza yoki oldingi run) solishtirish.
 
-Faqat ikkala yugurishda ham bo'lgan (tur, repo) juftliklari solishtiriladi — `-k` bilan qisman yugurish
+Faqat ikkala run'da ham bo'lgan (tur, repo) juftliklari solishtiriladi — `-k` bilan qisman run
 boshqa turlarni «o'chirilgan» deb ko'rsatmaydi. Statik topilmalarda qator raqami kalitga kirmaydi.
 """
 import re
@@ -9,7 +9,7 @@ from . import paths, results, standards
 
 BAD = ("failed", "error")
 IDLE = ("skipped", "not_applicable")                     # test bor, lekin yurmadi
-PARTIAL = "partial"                                      # yugurish papkasidagi belgi: `run --changed` testlarning bir qismini yuritgan
+PARTIAL = "partial"                                      # run papkasidagi belgi: `run --changed` testlarning bir qismini yuritgan
 _LINE = re.compile(r":\d+$")
 
 
@@ -24,7 +24,7 @@ def pinned(project: str) -> str | None:
 
 def pin(project: str, run_id: str) -> None:
     if not (paths.runs_dir(project) / run_id / "results.json").is_file():
-        raise FileNotFoundError(f"yugurish topilmadi: {run_id}")
+        raise FileNotFoundError(f"run topilmadi: {run_id}")
     (paths.runs_dir(project) / "baseline").write_text(run_id + "\n", encoding="utf-8")
 
 
@@ -36,7 +36,7 @@ def unpin(project: str) -> None:
 
 
 def choose(project: str, current: str, explicit: str | None = None, pairs: set | None = None):
-    """(run_id | None, qadalganmi). `pairs` berilsa — turlari ko'proq mos kelgan eng yangi yugurish: orada faqat bitta tur
+    """(run_id | None, qadalganmi). `pairs` berilsa — turlari ko'proq mos kelgan eng yangi run: orada faqat bitta tur
     yuritilgan bo'lsa ham to'liq tekshiruv oldingi to'liq tekshiruv bilan solishtiriladi."""
     if explicit:
         return explicit, False
@@ -126,7 +126,7 @@ def regression(project: str, cur: dict, explicit: str | None = None) -> tuple:
     info = {"baseline": rid, "pinned": is_pinned}
     if rid is None:
         suite.status = "not_applicable"
-        suite.message = "baza yo'q — birinchi yugurish"
+        suite.message = "baza yo'q — birinchi run"
         return info, suite
     try:
         base = results.read(paths.runs_dir(project) / rid / "results.json")

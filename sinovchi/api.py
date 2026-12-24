@@ -26,7 +26,7 @@ ConfigError = _config.ConfigError
 ScenarioError = _scenario.ScenarioError
 ACCEPTANCE_KIND = _verify.KIND
 STATUS_WORD = dict(_report.WORD)
-OK_STATUSES = ("passed", "flaky", "skipped", "not_applicable")   # yugurish «o'tdi» deb hisoblanadigan holatlar
+OK_STATUSES = ("passed", "flaky", "skipped", "not_applicable")   # run «o'tdi» deb hisoblanadigan holatlar
 
 __all__ = ["API_VERSION", "VERSION", "ConfigError", "ScenarioError", "ACCEPTANCE_KIND", "STATUS_WORD", "OK_STATUSES",
            "Case", "findings_to_cases", "kind_title", "redact", "config_path", "propose_config", "write_config", "load_config", "run", "verify",
@@ -86,7 +86,7 @@ def verify(cfg, spec_file: Path, scen_dir: Path | None = None, regression=True, 
 
 
 def find_run(project: str, ref: str | None = None) -> Path:
-    """Yugurish papkasi: ID yoki None/«latest». Topilmasa FileNotFoundError."""
+    """Run papkasi: ID yoki None/«latest». Topilmasa FileNotFoundError."""
     return _run.find_run(project, ref)
 
 

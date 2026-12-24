@@ -6,7 +6,7 @@ Plaginni o'rnatish va yoqish — loyiha boshqaruvchisining ishi (`loyihachi plug
 ```
 loyihachi qa init [--force]                      # LOYIHACHI_REPOS dan konfiguratsiya (repo kalitlari — Loyihaçi'nikidek)
 loyihachi qa run [--spec NNNN] [-k TUR …] [--dry-run] [--no-backlog]
-loyihachi qa publish [RUN] [--spec NNNN]          # mavjud yugurishni qayta berish
+loyihachi qa publish [RUN] [--spec NNNN]          # mavjud run'ni qayta berish
 loyihachi qa status
 loyihachi qa verify [--spec NNNN] [--no-regression]   # vazifani AC bo'yicha tekshirish
 loyihachi qa scenario init|check [--spec NNNN]
@@ -15,10 +15,10 @@ loyihachi qa scenario init|check [--spec NNNN]
 `qa run` testlarni Sinovçi yadrosi bilan yuritadi, so'ng natijani faqat `loyihachi` CLI orqali qaytaradi:
 
 - **Spec jadvali** — har tur uchun `loyihachi spec results set` (o'tdi → `pass` «N/N», yiqildi → `fail` birinchi nomlar
-  bilan, bajarilmadi → `fail`, taalluqli emas → `skip` sabab bilan). Regressiya — `hammasi` qatorida; to'liq yugurishda
+  bilan, bajarilmadi → `fail`, taalluqli emas → `skip` sabab bilan). Regressiya — `hammasi` qatorida; to'liq run'da
   «Qo'lda QA (dev stend)» `pending` bo'lib qoladi. Repo jadvalga Loyihaçi roli (backend/mobile) bilan beriladi.
 - **Backlog** — `loyihachi backlog add --source qa`: xavfsizlik topilmalari → yuqori, yangi regressiyalar va
-  bajarilmagan turlar → o'rta (bir yugurishda ko'pi bilan 20; dublikatni platforma aniqlaydi).
+  bajarilmagan turlar → o'rta (bir run'da ko'pi bilan 20; dublikatni platforma aniqlaydi).
 - **Panel** — `<loyiha>/.workspace/plugins/qa/status.json` (kartochkalar, jadval, havolalar) va hisobot nusxasi
   `reports/<run_id>/` (`.log` → `.log.txt`, oxirgi `keep_reports` ta saqlanadi).
 

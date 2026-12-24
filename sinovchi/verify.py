@@ -1,4 +1,4 @@
-"""`verify`: vazifa spec'idagi har AC uchun qabul ssenariysi + (ixtiyoriy) loyihaning sozlangan turlari — bitta yugurish.
+"""`verify`: vazifa spec'idagi har AC uchun qabul ssenariysi + (ixtiyoriy) loyihaning sozlangan turlari — bitta run.
 
 Ssenariylar repo'dan tashqarida: sukut bo'yicha ~/.config/sinovchi/projects/<loyiha>/scenarios/<spec>/.
 """

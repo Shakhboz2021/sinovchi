@@ -235,7 +235,7 @@ def publish_backlog(ctx, spec, data, dry_run=False, out=print) -> tuple:
         elif js and js.get("created"):
             created.append(js.get("id"))
     if len(items) > BACKLOG_LIMIT:
-        out(f"backlog: {len(items) - BACKLOG_LIMIT} ta band qo'shilmadi (bir yugurishda ko'pi bilan {BACKLOG_LIMIT})")
+        out(f"backlog: {len(items) - BACKLOG_LIMIT} ta band qo'shilmadi (bir run'da ko'pi bilan {BACKLOG_LIMIT})")
     return created, errors
 
 
@@ -464,7 +464,7 @@ def cmd_init(args, ctx, out):
 def cmd_status(args, ctx, out):
     p = plugin_dir(ctx) / "status.json"
     if not p.is_file():
-        out("Hali yugurish yo'q — `loyihachi qa run`")
+        out("Hali run yo'q — `loyihachi qa run`")
         return 0
     doc = json.loads(p.read_text(encoding="utf-8"))
     upd = doc.get("updated")
@@ -486,7 +486,7 @@ def build_parser():
     sp.add_argument("--no-backlog", action="store_true")
     sp.add_argument("-q", "--quiet", action="store_true")
     sp.set_defaults(fn=cmd_run)
-    sp = sub.add_parser("publish", help="mavjud yugurish natijasini platformaga berish")
+    sp = sub.add_parser("publish", help="mavjud run natijasini platformaga berish")
     sp.add_argument("run", nargs="?", default="latest")
     sp.add_argument("--spec")
     sp.add_argument("--dry-run", action="store_true")

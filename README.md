@@ -7,7 +7,7 @@ Vosita tekshirilayotgan repo'ga hech narsa yozmaydi:
 - konfiguratsiya — `~/.config/sinovchi/projects/<loyiha>.toml`;
 - natijalar — `~/.local/share/sinovchi/runs/<loyiha>/<vaqt>/` (`results.json`, `logs/`, `junit/`);
 - loglar va xabarlardagi shaxsiy ma'lumot (telefon, karta, PINFL, pasport, pochta, token) niqoblanadi;
-- yugurishdan keyin repo'da kuzatiladigan fayl o'zgargan bo'lsa, natija «error» bo'ladi.
+- run'dan keyin repo'da kuzatiladigan fayl o'zgargan bo'lsa, natija «error» bo'ladi.
 
 ## Boshlash
 ```bash
@@ -15,13 +15,13 @@ bin/sinovchi detect ~/code/backend ~/code/mobile      # nima topildi (faqat o'qi
 bin/sinovchi init ~/code/backend ~/code/mobile --name demo
 bin/sinovchi run -p demo                               # hammasi
 bin/sinovchi run -p demo -k be.unit                    # bitta tur
-bin/sinovchi report -p demo                            # oxirgi yugurish xulosasi
+bin/sinovchi report -p demo                            # oxirgi run xulosasi
 bin/sinovchi runs -p demo
 bin/sinovchi clean -p demo --keep 20
 ```
 Chiqish kodi: `0` — o'tdi, `1` — yiqilgan yoki xato bor, `2` — foydalanish/konfiguratsiya xatosi.
 
-Har yugurishdan keyin natija papkasida `report.md` va `report.html` (o'zi yetarli, tashqi resurssiz) yoziladi:
+Har run'dan keyin natija papkasida `report.md` va `report.html` (o'zi yetarli, tashqi resurssiz) yoziladi:
 xulosa («Chiqarish mumkinmi»), tur × repo jadvali, regressiya, xavfli joylar, yiqilgan testlar (golden rasmlari bilan).
 
 ## Istalgan narsani bir buyruqda
@@ -49,7 +49,7 @@ Turi aniqlanadi, konfiguratsiya yoziladi, tekshiruvlar yuritiladi. Har qanday ki
 Tekshirilayotgan dastur yoki konteyner ishga tushirilmaydi (loyihaning o'z testlaridan tashqari). Xato darajasidagi topilma
 yiqitadi, ogohlantirish — yo'q (`fail_on = "warning"` bilan yiqitadi). Test va namuna fayllarida daraja bir pog'ona past.
 
-Har yugurishda standart formatlar ham yoziladi: `junit.xml`, `findings.sarif`, `ctrf.json`.
+Har run'da standart formatlar ham yoziladi: `junit.xml`, `findings.sarif`, `ctrf.json`.
 
 ### Avval o'rganish, keyin tanlash
 
@@ -66,7 +66,7 @@ hech qayerga yubormaydi. Fayl «testsiz» deyilishi uchun nomi mos test ham, uni
 
 ### Natijani topshirish
 
-Har yugurish papkasida ikki xil tayyor hisobot bo'ladi:
+Har run papkasida ikki xil tayyor hisobot bo'ladi:
 
 - `summary.uz.html`, `summary.ru.html`, `summary.en.html` — **odam uchun**: nima topildi, nima qilish kerak, qayerda. Bitta faylning o'zi yetarli.
 - `fix.md` — **kod yordamchisi uchun**: guruhlangan muammolar (fayl:qator, xabar), qoidalar, qayta tekshirish buyruqlari.
@@ -106,13 +106,16 @@ sinovchi tools install playwright
 sinovchi tools link gapiring --model <gapiring-v2 papkasi> --python <venv>/bin/python --voice m1
 ```
 
+Gapiring Python'ida `numpy`, `soundfile`, `onnxruntime` va `tokenizers` kerak; ulashda to'rttasi ham tekshiriladi. `tokenizers` 1.0.1 da
+`Tokenizer.encode` yo'q va sintez «no attribute 'encode'» xatosi bilan yiqiladi, shuning uchun: `<venv>/bin/python -m pip install "tokenizers<0.23"`.
+
 Gapiring ulanmagan bo'lsa, video subtitrli va ovozsiz chiqadi.
 
 ## Regressiya
-Har yugurish bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda turlari mos keladigan eng yangi oldingi yugurish bilan.
+Har run bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda turlari mos keladigan eng yangi oldingi run bilan.
 Natijada yangi yiqilgan, tuzalgan, hali yiqilgan va beqaror testlar ajratiladi.
 ```bash
-bin/sinovchi diff -p demo                 # oxirgi ikki yugurish
+bin/sinovchi diff -p demo                 # oxirgi ikki run
 bin/sinovchi baseline -p demo set latest  # joriy holatni baza qilib qadash (clean uni o'chirmaydi)
 bin/sinovchi baseline -p demo clear
 ```
@@ -120,7 +123,7 @@ Statik topilma («qoida @ fayl:qator») yo'qolsa va tekshiruv bajarilgan bo'lsa 
 Oldin yurgan test endi o'tkazib yuborilsa — «endi yurmagan»: tuzalgan hisoblanmaydi va xulosa «Shartli» bo'ladi.
 
 ### Bu xato emas
-Noto'g'ri topilma sababi bilan yopiladi: chiqarishni to'smaydi, keyingi yugurishlarda ham yopiq turadi, hisobotda sababi ko'rinadi.
+Noto'g'ri topilma sababi bilan yopiladi: chiqarishni to'smaydi, keyingi run'larda ham yopiq turadi, hisobotda sababi ko'rinadi.
 ```bash
 bin/sinovchi dismiss -p demo "tls-tekshiruvsiz @ dev/stub.py:12" --reason "ichki sinov stendi"
 bin/sinovchi dismiss -p demo                                   # belgilanganlar ro'yxati
@@ -136,7 +139,7 @@ ikkinchi urinishda o'tganlari «beqaror» (flaky) deb belgilanadi.
 Har xavfsizlik topilmasida tan olingan raqam turadi (masalan `CWE-295`, `A07:2025`), hisobotda esa har standartning har bandi:
 muammo topildi, qisman tekshirildi, bu safar tekshirilmadi yoki avtomatik tekshiruv yo'q.
 ```bash
-bin/sinovchi standards -p demo          # oxirgi yugurish; --all — hamma bandlar, --json
+bin/sinovchi standards -p demo          # oxirgi run; --all — hamma bandlar, --json
 ```
 | Standart | Versiya | Nima tekshiradi |
 |---|---|---|
@@ -177,7 +180,7 @@ sinovchi map -p <loyiha> --export nom         # nom.sinovchi: boshqaga berish uc
 sinovchi run -p <loyiha> --changed            # faqat ta'sirlangan testlar
 ```
 
-`run --changed` flutter, pytest, unittest, jest va vitest'da ishlaydi. Dinamik import qiladigan fayl hamma kodga bog'liq deb olinadi. Asos — shu turning oxirgi to'liq yugurishi; o'sha paytda yiqilgan testlar ham yuradi.
+`run --changed` flutter, pytest, unittest, jest va vitest'da ishlaydi. Dinamik import qiladigan fayl hamma kodga bog'liq deb olinadi. Asos — shu turning oxirgi to'liq run'i; o'sha paytda yiqilgan testlar ham yuradi.
 Sozlama, manifest, resurs o'zgargan yoki bog'lanish noaniq bo'lsa — to'liq yuradi va sababini aytadi. Reliz oldidan to'liq yuriting.
 
 Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi; fayllar o'zgargan bo'lsa, yangi aniqlangan turlar qo'shiladi.
@@ -204,7 +207,7 @@ UI testlar yuritilmaydi: ular ilovani haqiqiy serverga ulashi mumkin.
 ### Tashqi paketlar (`sec.deps`)
 Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq
 versiyalar ochiq [OSV](https://osv.dev) bazasidan so'raladi. CRITICAL, HIGH va zararli paket yiqitadi, qolgani ogohlantirish.
-**Tashqariga faqat ekotizim, paket nomi va versiyasi ketadi**, u ham faqat yugurishda. Ichki reyestr, git, lokal va o'z guruhidagi
+**Tashqariga faqat ekotizim, paket nomi va versiyasi ketadi**, u ham faqat run'da. Ichki reyestr, git, lokal va o'z guruhidagi
 paketlar yuborilmaydi. Yana yashirish yoki o'chirish:
 ```toml
 [kinds."sec.deps"]
@@ -231,7 +234,7 @@ stack = "gradle"            # gradle | maven | flutter | web | other
 [kinds."be.unit"]
 repo = "backend"
 cmd = ["./gradlew", "test"]                       # shell'siz, argv
-reports = ["**/build/test-results/test/*.xml"]    # JUnit XML (faqat shu yugurishda yozilganlari)
+reports = ["**/build/test-results/test/*.xml"]    # JUnit XML (faqat shu run'da yozilganlari)
 timeout = 1800
 
 [kinds."mob.static"]
@@ -440,7 +443,7 @@ Kodli plagin (`<nom>/plugin.toml` + `module = "plugin.py"`) quyidagilarni berish
 | `[parsers.X]` `source = "log"` | `fn(log_matni, repo)` | `produces = "tests"` → `[api.Case]`; `"findings"` → `[(daraja, qoida, joy, xabar)]` |
 | `[parsers.X]` `source = "report"` | `fn(fayl: Path, repo)` | xuddi shunday (`reports` glob'idagi har fayl uchun) |
 | `[checks.X]` | `fn(ctx: CheckContext)` | `(cases, xabar)` yoki `{"cases", "message", "status", "repo"}` |
-| `[exporters.X]` | `fn(results: dict, run_dir: Path)` | — (xato yugurishni buzmaydi) |
+| `[exporters.X]` | `fn(results: dict, run_dir: Path)` | — (xato run'ni buzmaydi) |
 | `[kinds_catalog."hudud.nom"]` | — | yangi tur ID: `title`, `area` |
 
 Check'dan foydalanish: `[kinds."be.license"] driver = "licenses"`. Plagin kodi faqat `from sinovchi import api`
@@ -496,7 +499,7 @@ Tashqi tizimlar ikki shartnoma orqali ulanadi:
 
 - **`results.json`** — `sinovchi/schema/results.schema.json` (sxema versiyasi `schema: 1`); CLI chiqish kodlari yuqorida;
 - **`sinovchi.api`** — Python'dan ulanish uchun barqaror ochiq API (`API_VERSION = 1`): konfiguratsiya taklifi va yozish,
-  yugurish, verify, natijani o'qish, xulosa, HTML hisobot, ssenariylar. Ichki modullar shartnoma emas.
+  run, verify, natijani o'qish, xulosa, HTML hisobot, ssenariylar. Ichki modullar shartnoma emas.
 
 Tayyor integratsiyalar `adapters/` da, har biri faqat `sinovchi.api` ni ishlatadi (buni test tekshiradi) va yadro
 ularsiz to'liq ishlaydi: Loyihaçi plagini — [`adapters/loyihachi/README.md`](adapters/loyihachi/README.md).

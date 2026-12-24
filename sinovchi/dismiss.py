@@ -106,7 +106,7 @@ def add(project: str, data: dict, name: str, why: str, kind=None, repo=None) -> 
         raise ValueError("faqat «qoida @ joy» topilmasi yopiladi; yiqilgan testni «xato emas» deb bo'lmaydi")
     found = [(s, c) for s, c in _match(data, name, kind, repo) if c["status"] in (*BAD, "skipped")]
     if not found:
-        raise ValueError(f"bu yugurishda ochiq topilma yo'q: {name}")
+        raise ValueError(f"bu run'da ochiq topilma yo'q: {name}")
     items = load(project)
     items += [{"kind": s["kind"], "repo": s["repo"], "classname": c.get("classname", ""), "name": _LINE.sub("", name), "at": name,
                "message": c.get("message", ""), "reason": why, "when": datetime.now().astimezone().isoformat(timespec="seconds")} for s, c in found]
@@ -130,7 +130,7 @@ def undo(project: str, data: dict, name: str, kind=None, repo=None) -> int:
 
 
 def reapply(project: str, run_dir) -> dict:
-    """Bor yugurishning natijasi va xulosasini belgilar bilan qayta hisoblaydi (testlar yurmaydi)."""
+    """Bor run'ning natijasi va xulosasini belgilar bilan qayta hisoblaydi (testlar yurmaydi)."""
     run = results.from_dict(results.read(run_dir / "results.json"))
     reg = run.regression or {}
     run.suites = [s for s in run.suites if s.kind != "regression"]

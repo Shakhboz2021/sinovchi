@@ -293,7 +293,7 @@ sys.exit(1 if set(bad) & set(fs) else 0)
         from sinovchi import report
         self.assertEqual(report.verdict(data)[0], "conditional")
         self.assertEqual(data["regression"]["removed_tests"], 0)
-        self.assertEqual(self.run_()[0], ["test_b.py"])  # asos — to'liq yugurish, qismani emas
+        self.assertEqual(self.run_()[0], ["test_b.py"])  # asos — to'liq run, qismani emas
         self.run_(changed=False)
         ran, s, data, _ = self.run_()
         self.assertIsNone(ran)

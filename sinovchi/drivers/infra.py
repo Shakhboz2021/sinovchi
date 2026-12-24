@@ -146,7 +146,7 @@ def dockerfile(text: str) -> list:
             pairs = re.findall(r"([\w.-]+)=(\"[^\"]*\"|'[^']*'|\S*)", arg) or ([tuple(arg.split(None, 1))] if op == "ENV" and len(arg.split(None, 1)) == 2 else [])
             for k, v in pairs:
                 if SECRET_NAME.search(k) and _literal(v):
-                    out.append(("error", "docker-sir", n, f"{op} {k}: maxfiy qiymat obraz ichida qoladi. Uni yugurishda bering yoki `RUN --mount=type=secret` ishlating"))
+                    out.append(("error", "docker-sir", n, f"{op} {k}: maxfiy qiymat obraz ichida qoladi. Uni run'da bering yoki `RUN --mount=type=secret` ishlating"))
         elif op in ("ADD", "COPY"):
             src = [w for w in arg.split() if not w.startswith("--")][:-1]
             if any(is_env(Path(w)) for w in src):

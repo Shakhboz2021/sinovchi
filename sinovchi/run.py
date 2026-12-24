@@ -1,4 +1,4 @@
-"""Yugurish: konfiguratsiyadagi turlarni bajaradi, natijani yagona modelga yig'adi va saqlaydi.
+"""Run: konfiguratsiyadagi turlarni bajaradi, natijani yagona modelga yig'adi va saqlaydi.
 
 Repo'lar parallel, bitta repo ichida turlar ketma-ket (bir xil build papkasi uchun).
 Natija: ~/.local/share/sinovchi/runs/<loyiha>/<run_id>/ (results.json, logs/, junit/).
@@ -25,7 +25,7 @@ from .config import Config, KindConf
 from .drivers import flutter, node, static, xcode
 from .redact import redact
 
-LATE = {"flaky", "coverage", "mutation"}      # testlarni o'zi qayta yuritadi: asosiy yugurish bilan bir vaqtda bitta papkada yurmasin
+LATE = {"flaky", "coverage", "mutation"}      # testlarni o'zi qayta yuritadi: asosiy run bilan bir vaqtda bitta papkada yurmasin
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
 
 
@@ -85,7 +85,7 @@ def _exec(k: KindConf, cwd: Path, log: Path):
 
 
 def _fresh_reports(repo: Path, patterns, since: float) -> list:
-    """Shu yugurishda yozilgan hisobot fayllari (eskilari hisobga olinmaydi)."""
+    """Shu run'da yozilgan hisobot fayllari (eskilari hisobga olinmaydi)."""
     out, seen = [], set()
     for pat in patterns:
         for p in sorted(repo.glob(pat)):
@@ -209,7 +209,7 @@ def _runnable(r: str, langs: set) -> bool:
 
 
 def narrow(cfg: Config, k: KindConf, maps: dict) -> tuple:
-    """(test fayllari | None — to'liq, izoh). Asos — shu turning oxirgi TO'LIQ yugurishi: o'zgarishlar yig'ilib boradi, oldin yiqilgani qayta yuradi."""
+    """(test fayllari | None — to'liq, izoh). Asos — shu turning oxirgi TO'LIQ run'i: o'zgarishlar yig'ilib boradi, oldin yiqilgani qayta yuradi."""
     langs = _langs(k)
     if not langs:
         return None, "bu vosita bilan testlarni tanlab bo'lmaydi"
@@ -571,10 +571,10 @@ def _leave(cfg: Config, maps: dict, data: dict, run_dir: Path) -> None:
     """Oxirgi natija `.sinovchi` da ham tursin: yordamchi loyihani qayta o'qimay, nima yiqilganini bilsin."""
     bad = [(s, c) for s in data["suites"] if s["kind"] != "regression" for c in s["cases"] if c["status"] in ("failed", "error")]
     s = data["summary"]
-    L = [f"# Oxirgi tekshiruv: {data['status']}", "", f"- yugurish: {data['run_id']}, {data['finished']}",
+    L = [f"# Oxirgi tekshiruv: {data['status']}", "", f"- run: {data['run_id']}, {data['finished']}",
          f"- jami {s['cases']}, o'tdi {s['passed']}, yiqildi {s['failed']}, xato {s['error']}, beqaror {s['flaky']}, o'tkazildi {s['skipped']}",
          f"- to'liq topshiriq: {run_dir / 'fix.md'}"]
-    # yugurish raqami niqoblanmaydi: 14 xonali son ba'zan karta raqamiga o'xshab qoladi
+    # run raqami niqoblanmaydi: 14 xonali son ba'zan karta raqamiga o'xshab qoladi
     L += [f"- {x['kind']}: {x['message']}" for x in data["suites"] if x.get("message", "").startswith("qisman:")]
     L += ["", "## Yiqilganlar"] * bool(bad) + [redact(f"- {x['kind']} · {(c.get('classname') or '') + ' › ' if c.get('classname') else ''}{c['name']}") for x, c in bad[:60]]
     text = "\n".join(L) + "\n"
@@ -588,7 +588,7 @@ def _leave(cfg: Config, maps: dict, data: dict, run_dir: Path) -> None:
 
 
 def export(data: dict, run_dir: Path, progress=None) -> list:
-    """Exporter plaginlari (report.md/html va tashqilari). Xato yugurishni buzmaydi — ogohlantirish. → xatolar."""
+    """Exporter plaginlari (report.md/html va tashqilari). Xato run'ni buzmaydi — ogohlantirish. → xatolar."""
     errors = []
     for pl, name, spec in plugins.registry().exporters():
         try:
@@ -610,16 +610,16 @@ def list_runs(project: str) -> list:
 def find_run(project: str, ref: str | None) -> Path:
     runs = list_runs(project)
     if not runs:
-        raise FileNotFoundError(f"'{project}' uchun yugurish yo'q")
+        raise FileNotFoundError(f"'{project}' uchun run yo'q")
     if ref in (None, "", "latest"):
         return paths.runs_dir(project) / runs[-1]
     if ref in runs:
         return paths.runs_dir(project) / ref
-    raise FileNotFoundError(f"yugurish topilmadi: {ref}")
+    raise FileNotFoundError(f"run topilmadi: {ref}")
 
 
 def clean(project: str, keep: int, dry_run=False) -> list:
-    """Eng yangi `keep` tadan tashqari yugurishlarni o'chiradi; o'chiriladiganlar ro'yxati."""
+    """Eng yangi `keep` tadan tashqari run'larni o'chiradi; o'chiriladiganlar ro'yxati."""
     runs = list_runs(project)
     old = runs[:-keep] if keep > 0 else runs
     keep_id = baseline_mod.pinned(project)

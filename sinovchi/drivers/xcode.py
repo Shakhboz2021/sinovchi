@@ -10,7 +10,7 @@ from ..redact import redact
 from ..results import MSG_LIMIT, Case
 from .swift import rel_path
 
-SIMULATOR = "{simulator}"            # buyruqda shu turadi, yugurishda haqiqiy qurilma bilan almashadi
+SIMULATOR = "{simulator}"            # buyruqda shu turadi, run'da haqiqiy qurilma bilan almashadi
 
 
 def _schemes(top: Path) -> list:
@@ -66,7 +66,7 @@ def detect(repo: Path) -> dict | None:
     if dest == "platform=macOS":
         cmd.append("CODE_SIGNING_ALLOWED=NO")
     return {"kinds": {"mob.unit": {"cmd": cmd, "parser": "xcodebuild", "timeout": 3600}},
-            "notes": [f"Xcode: sxema «{name}»" + ("; simulyator yugurishda tanlanadi" if SIMULATOR in dest else "")]
+            "notes": [f"Xcode: sxema «{name}»" + ("; simulyator run'da tanlanadi" if SIMULATOR in dest else "")]
             + ([f"UI testlar yuritilmaydi (ilova haqiqiy serverga ulanishi mumkin): {', '.join(ui)}"] if ui else [])}
 
 

@@ -110,7 +110,7 @@ class PackageTest(TmpHome):
 
     def test_build_error_is_explained_as_build(self):
         self.assertEqual(lang.topic("mob.unit", "yig'ilmadi: T/A.swift:10"), "build")
-        for code, word in (("uz", "yig'ilmadi"), ("ru", "не собрался"), ("en", "did not build")):
+        for code, word in (("uz", "Build bo'lmadi"), ("ru", "не собрался"), ("en", "did not build")):
             self.assertIn(word, lang.explain("build", code)[0])
 
 

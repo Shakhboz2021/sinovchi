@@ -84,7 +84,7 @@ def markdown(data: dict) -> str:
     level, text, reasons = verdict(data)
     s = data["summary"]
     L = [f"# QA hisoboti — {data['project']}", "",
-         f"Yugurish: `{data['run_id']}` · {data['started']} · {data['duration']:.1f} s", "",
+         f"Run: `{data['run_id']}` · {data['started']} · {data['duration']:.1f} s", "",
          f"## Chiqarish mumkinmi: {text}"]
     L += [f"- {r}" for r in reasons]
     L += ["- Qo'lda QA: ⏳ ko'rib chiqish kerak (hisobotni ko'rib, boshqaruvchi tasdiqlaydi)", "",
@@ -98,7 +98,7 @@ def markdown(data: dict) -> str:
     reg = data.get("regression") or {}
     L += ["", "## Regressiya"]
     if not reg.get("baseline"):
-        L.append("Baza yo'q — birinchi yugurish.")
+        L.append("Baza yo'q — birinchi run.")
     else:
         L.append(f"Baza: `{reg['baseline']}`{' (qadalgan)' if reg.get('pinned') else ''}")
         for key, head in (("new_failures", "Yangi yiqilganlar"), ("fixed", "Tuzalganlar"),
@@ -166,7 +166,7 @@ def html_page(data: dict, videos=()) -> str:
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
          f"<title>QA hisoboti — {_e(data['project'])}</title><style>{CSS}</style></head><body><main>",
          f"<h1>QA hisoboti — {_e(data['project'])}</h1>",
-         f"<div class=\"muted\">Yugurish {_e(data['run_id'])} · {_e(data['started'])} · {data['duration']:.1f} s</div>",
+         f"<div class=\"muted\">Run {_e(data['run_id'])} · {_e(data['started'])} · {data['duration']:.1f} s</div>",
          f"<div class=\"verdict {level}\"><b>Chiqarish mumkinmi: {_e(text)}</b><ul>"]
     P += [f"<li>{_e(r)}</li>" for r in reasons]
     P.append("<li>Qo'lda QA: ⏳ ko'rib chiqish kerak</li></ul></div>")
@@ -189,7 +189,7 @@ def html_page(data: dict, videos=()) -> str:
     reg = data.get("regression") or {}
     P.append("<h2>Regressiya</h2>")
     if not reg.get("baseline"):
-        P.append("<p class=\"muted\">Baza yo'q — birinchi yugurish.</p>")
+        P.append("<p class=\"muted\">Baza yo'q — birinchi run.</p>")
     else:
         P.append(f"<p>Baza: {_e(reg['baseline'])}{' (qadalgan)' if reg.get('pinned') else ''} · yangi testlar "
                  f"{reg.get('new_tests', 0)}, yo'qolgan {reg.get('removed_tests', 0)}</p>")

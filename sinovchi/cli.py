@@ -136,7 +136,7 @@ def _restore(args, cfg_file: Path, local: bool) -> int:
 
 
 def cmd_test(args):
-    """Bir buyruqda: turini aniqlash → konfiguratsiya → yugurish → hisobot (va --video)."""
+    """Bir buyruqda: turini aniqlash → konfiguratsiya → run → hisobot (va --video)."""
     cfg_file, code = _project_for(args)
     if code:
         return code
@@ -468,7 +468,7 @@ def cmd_run(args):
             _video(run_dir)
     removed = runner.clean(cfg.name, cfg.keep_runs)
     if removed and not args.json:
-        print(f"Eski yugurishlar o'chirildi: {len(removed)} ta (keep_runs = {cfg.keep_runs})")
+        print(f"Eski run'lar o'chirildi: {len(removed)} ta (keep_runs = {cfg.keep_runs})")
     return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
 
 
@@ -616,7 +616,7 @@ def cmd_diff(args):
         a, b = args.a, (runs[-1] if runs else None)
     else:
         if len(runs) < 2:
-            return _err("solishtirish uchun kamida ikki yugurish kerak")
+            return _err("solishtirish uchun kamida ikki run kerak")
         a, b = runs[-2], runs[-1]
     da = results.read(runner.find_run(cfg.name, a) / "results.json")
     db = results.read(runner.find_run(cfg.name, b) / "results.json")
@@ -639,10 +639,10 @@ def cmd_baseline(args):
         print(f"Baza qadaldi: {rid} (clean uni o'chirmaydi)")
     elif args.action == "clear":
         baseline.unpin(cfg.name)
-        print("Baza olib tashlandi — endi oldingi yugurish bilan solishtiriladi")
+        print("Baza olib tashlandi — endi oldingi run bilan solishtiriladi")
     else:
         p = baseline.pinned(cfg.name)
-        print(f"Qadalgan baza: {p}" if p else "Qadalgan baza yo'q — oldingi yugurish bilan solishtiriladi")
+        print(f"Qadalgan baza: {p}" if p else "Qadalgan baza yo'q — oldingi run bilan solishtiriladi")
     return 0
 
 
@@ -677,7 +677,7 @@ def cmd_standards(args):
     cfg = _cfg(args)
     data = results.read(runner.find_run(cfg.name, args.run) / "results.json")
     if not any("covers" in s for s in data["suites"]):
-        return _err("bu yugurishda standartlar yozilmagan — qayta tekshiring: sinovchi run")
+        return _err("bu run'da standartlar yozilmagan — qayta tekshiring: sinovchi run")
     cover = standards.coverage(data)
     if args.json:
         print(json.dumps(cover, ensure_ascii=False, indent=1))
@@ -715,7 +715,7 @@ def cmd_clean(args):
     keep = args.keep if args.keep is not None else cfg.keep_runs
     old = runner.clean(cfg.name, keep, dry_run=args.dry_run)
     verb = "o'chiriladi" if args.dry_run else "o'chirildi"
-    print(f"{len(old)} ta yugurish {verb} (qoladi: {keep})")
+    print(f"{len(old)} ta run {verb} (qoladi: {keep})")
     for r in old:
         print(f"  {r}")
     return 0
@@ -802,7 +802,7 @@ def build_parser():
     sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
     sp.add_argument("-q", "--quiet", action="store_true")
-    sp.add_argument("--baseline", help="shu yugurish bilan solishtirish (sukut: qadalgan baza yoki oldingi)")
+    sp.add_argument("--baseline", help="shu run bilan solishtirish (sukut: qadalgan baza yoki oldingi)")
     sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
     sp.set_defaults(fn=cmd_run)
 
@@ -830,14 +830,14 @@ def build_parser():
     sp.add_argument("--voice", default="m1", help="gapiring: m1 yoki f1")
     sp.set_defaults(fn=cmd_tools)
 
-    sp = with_cfg(sub.add_parser("report", help="yugurish xulosasi"))
+    sp = with_cfg(sub.add_parser("report", help="run xulosasi"))
     sp.add_argument("run", nargs="?", default="latest")
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--md", action="store_true", help="report.md ni chiqarish")
     sp.add_argument("--rebuild", action="store_true", help="hisobotni results.json dan qayta yaratish")
     sp.set_defaults(fn=cmd_report)
 
-    sp = with_cfg(sub.add_parser("diff", help="ikki yugurishni solishtirish (sukut: oxirgi ikkitasi)"))
+    sp = with_cfg(sub.add_parser("diff", help="ikki run'ni solishtirish (sukut: oxirgi ikkitasi)"))
     sp.add_argument("a", nargs="?")
     sp.add_argument("b", nargs="?")
     sp.set_defaults(fn=cmd_diff)
@@ -857,7 +857,7 @@ def build_parser():
     sp.add_argument("finding", nargs="?", metavar="TOPILMA", help="to'liq nomi: \"qoida @ fayl:qator\"")
     sp.add_argument("--reason", help="nega xato emas (majburiy)")
     sp.add_argument("--undo", action="store_true", help="belgini olib tashlash")
-    sp.add_argument("--run", default="latest", help="qaysi yugurish (sukut: oxirgisi)")
+    sp.add_argument("--run", default="latest", help="qaysi run (sukut: oxirgisi)")
     sp.add_argument("--kind", help="faqat shu tur")
     sp.add_argument("--repo", help="faqat shu repo")
     sp.set_defaults(fn=cmd_dismiss)
@@ -885,7 +885,7 @@ def build_parser():
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_study)
 
-    sp = with_cfg(sub.add_parser("video", help="yugurishning ovozli video xulosasi (summary.mp4)"))
+    sp = with_cfg(sub.add_parser("video", help="run'ning ovozli video xulosasi (summary.mp4)"))
     sp.add_argument("run", nargs="?", default="latest")
     sp.add_argument("--lang", help="uz,ru,en dan (sukut: uchalasi)")
     sp.add_argument("--voice", help="o'zbekcha ovoz: m1 yoki f1")
@@ -912,10 +912,10 @@ def build_parser():
     sp.add_argument("--json", action="store_true", help="list: JSON bilan")
     sp.set_defaults(fn=cmd_plugins)
 
-    sp = with_cfg(sub.add_parser("runs", help="yugurishlar ro'yxati"))
+    sp = with_cfg(sub.add_parser("runs", help="run'lar ro'yxati"))
     sp.set_defaults(fn=cmd_runs)
 
-    sp = with_cfg(sub.add_parser("clean", help="eski yugurishlarni o'chirish"))
+    sp = with_cfg(sub.add_parser("clean", help="eski run'larni o'chirish"))
     sp.add_argument("--keep", type=int)
     sp.add_argument("--dry-run", action="store_true")
     sp.set_defaults(fn=cmd_clean)

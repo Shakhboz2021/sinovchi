@@ -109,7 +109,7 @@ def parse_analyze(text: str, repo: Path | None = None) -> list:
 
 
 def collect_failures(repo: Path, test_dir: str, before: set, since: float, dest: Path) -> list:
-    """Golden testlar yozgan `failures/*.png` larni (shu yugurishda paydo bo'lganlarini) natija papkasiga ko'chiradi.
+    """Golden testlar yozgan `failures/*.png` larni (shu run'da paydo bo'lganlarini) natija papkasiga ko'chiradi.
     Qaytaradi: [(test papkasi nisbiy yo'li, ko'chirilgan fayl)]."""
     moved = []
     root = repo / test_dir

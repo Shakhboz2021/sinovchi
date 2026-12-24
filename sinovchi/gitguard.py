@@ -1,4 +1,4 @@
-"""Iz qoldirmaslik nazorati: yugurishdan oldin va keyin `git status` solishtiriladi.
+"""Iz qoldirmaslik nazorati: run'dan oldin va keyin `git status` solishtiriladi.
 
 .gitignore'dagi fayllar (build papkalari) hisobga olinmaydi. Farq bo'lsa — vosita yoki test buyrug'i
 repo'da kuzatiladigan fayl qoldirgan: suite «error» bo'ladi.

@@ -17,17 +17,17 @@ def family(refs) -> list:
 
 
 def tests(data: dict) -> list:
-    """[{id, ran, all, passed, failed, skipped, broken}] — to'rtala daraja; broken — yig'ilmagan yoki boshlanmagan to'plamlar."""
+    """[{id, ran, all, passed, failed, skipped, broken}] — to'rtala daraja; broken — build bo'lmagan yoki boshlanmagan modullar nomi."""
     out = []
     for key, kinds in TESTS:
-        r = {"id": key, "ran": False, "all": 0, "passed": 0, "failed": 0, "skipped": 0, "broken": 0}
+        r = {"id": key, "ran": False, "all": 0, "passed": 0, "failed": 0, "skipped": 0, "broken": []}
         for s in data["suites"]:
             if base(s["kind"]) not in kinds or s["status"] == "not_applicable":
                 continue
             r["ran"] = True
             built = [c for c in s["cases"] if topic(s["kind"], c["name"]) != "build"]
             if len(built) < len(s["cases"]) or (not s["cases"] and s["status"] == "error"):
-                r["broken"] += 1
+                r["broken"].append(s["repo"])
             for c in built:
                 k = "passed" if c["status"] in ("passed", "flaky") else "failed" if c["status"] in report.BAD else "skipped"
                 r[k] += 1
@@ -55,7 +55,7 @@ def checks(data: dict) -> list:
 
 
 def used(data: dict) -> list:
-    """Shu yugurishda bandi ko'rilgan standartlar: [{name, version, all, seen, found}]."""
+    """Shu run'da bandi ko'rilgan standartlar: [{name, version, all, seen, found}]."""
     out = []
     for s in standards.coverage(data):
         n = s["counts"]

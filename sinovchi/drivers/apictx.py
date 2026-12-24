@@ -143,7 +143,7 @@ def body_hint(resp) -> str:
 def _check(ctx, which: str):
     from . import api, security
     try:
-        if "api" not in ctx.cache:              # bitta yugurishda API spec bir marta yuklanadi
+        if "api" not in ctx.cache:              # bitta run'da API spec bir marta yuklanadi
             ctx.cache["api"] = ApiContext(ctx.config)
         c = ctx.cache["api"]
         c.seen = Seen()

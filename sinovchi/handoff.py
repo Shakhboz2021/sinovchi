@@ -8,7 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import config, paths, report, standards
+from . import config, paths, report, standards, why
 from .lang import LANGS, NAMES, RAW, explain, kind_title, reason, risk, split_name, topic, tr, verdict
 from .redact import redact
 
@@ -104,7 +104,10 @@ def _card(g: dict, lang: str) -> str:
             if line not in shown and g["topic"] not in ("secret", "pii"):
                 msg = f"<pre>{_e(line[:240])}</pre>"
             shown.add(line)
-        P.append(f"<li><code>{_e(i['where'])}</code>{msg}</li>")
+        d = why.detail(i, g["topic"], lang)
+        mod = f" <span class=mut>({_e(d['module'])})</span>" if d["module"] else ""
+        note = f"<br>{_e(tr('l.cause', lang))}: {_e(d['cause'])}" if d["cause"] else ""
+        P.append(f"<li><code>{_e(i['where'])}</code>{mod}{note}{msg}</li>")
     P.append("</ul>")
     refs = list(dict.fromkeys(r for i in items for r in i["refs"]))
     if refs:
@@ -143,7 +146,7 @@ def _meaning(data: dict, lang: str) -> list:
         P.append(f"<h2>{_e(tr('l.tests', lang))}</h2><ul>")
         for r in rows:
             v = [tr("lv.ok", lang, ok=r["passed"], all=r["all"])] if r["all"] else []
-            v += [tr(f"lv.{x}", lang, n=r[y]) for x, y in (("bad", "failed"), ("skip", "skipped"), ("broken", "broken")) if r[y]]
+            v += [tr(f"lv.{x}", lang, **({"list": ", ".join(r[y])} if x == "broken" else {"n": r[y]})) for x, y in (("bad", "failed"), ("skip", "skipped"), ("broken", "broken")) if r[y]]
             P.append(f"<li><b>{_e(tr('lv.' + r['id'], lang))}</b> <span class=mut>({_e(tr('lw.' + r['id'], lang))})</span>: "
                      f"{_e(', '.join(v) or tr('lv.off', lang))}</li>")
         P.append(f"</ul><p class=mut>{_e(tr('l.tests.by', lang))}</p>")
