@@ -56,6 +56,18 @@ def cmd_detect(args):
 BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.formats", "formats"), ("sec.sast", "sast"), ("sec.deps", "deps"))
 
 
+# papka bo'lsa qo'shiladi: tezkorlari yoqilgan, testlarni qayta yuritadiganlari (sekin) o'chiq
+FOLDER = (("sec.infra", "infra", True), ("src.license", "license", True), ("db.migration", "migration", True),
+          ("test.mutation", "mutation", False), ("test.coverage", "coverage", False), ("test.flaky", "flaky", False))
+UNITS = ("be.unit", "mob.unit", "mob.widget", "web.unit")
+
+
+def _extra(repos: bool, web: bool, kinds) -> list:
+    """[(tur, drayver, yoqilganmi)] — bu loyihaga qo'shimcha turlar. Sifat turlari faqat testi bor loyihaga."""
+    units = any(k.split(":")[0] in UNITS for k in kinds)
+    return ([x for x in FOLDER if units or not x[0].startswith("test.")] if repos else []) + ([("web.perf", "webperf", True)] if web else [])
+
+
 def _project_for(args) -> tuple:
     """(konfiguratsiya fayli, xato kodi): shu narsaning loyihasi bo'lsa — o'sha, chiqarilgan bo'lsa — tiklanadi, bo'lmasa `init`."""
     from . import targets as tg
@@ -136,7 +148,8 @@ def cmd_test(args):
 def _add_missing(cfg):
     """Eski konfiguratsiyaga keyin paydo bo'lgan tezkor tekshiruvlarni qo'shadi (fayl oxiriga, qolgani o'zgarmaydi)."""
     have = {k.kind for k in cfg.kinds.values()}
-    want = ([("sec.sast", "sast", True), ("sec.deps", "deps", True)] if cfg.repos else []) + ([("sec.dast", "dast", False)] if cfg.web else [])
+    want = ([("sec.sast", "sast", True), ("sec.deps", "deps", True)] if cfg.repos else []) + ([("sec.dast", "dast", False)] if cfg.web else []) \
+        + _extra(bool(cfg.repos), bool(cfg.web), cfg.kinds)
     new = [w for w in want if w[0] not in have]
     if not new or not cfg.source:
         return cfg
@@ -357,6 +370,8 @@ def cmd_init(args):
         pure = not data["repos"] and all(it.kind == "binary" and "skript" not in it.detail for it in items)
         for kid, driver in BASELINE[:1] if pure else BASELINE:
             data["kinds"][kid] = {"repo": "", "driver": driver}
+    for kid, driver, on in _extra(bool(data["repos"]), bool(data.get("web")), data["kinds"]):
+        data["kinds"].setdefault(kid, {"repo": "", "driver": driver, **({} if on else {"enabled": False})})
     for sect in ("repos", "targets"):
         if not data[sect]:
             del data[sect]

@@ -33,7 +33,7 @@ def as_data(*suites):
 class MapTest(unittest.TestCase):
     def test_catalog(self):
         n = {s["key"]: len(s["items"]) for s in standards.catalog()["standards"]}
-        self.assertEqual(n, {"owasp": 10, "api": 10, "masvs": 24, "wcag": 55, "rfc": 22, "cwe25": 25, "iso": 9})
+        self.assertEqual(n, {"owasp": 10, "api": 10, "masvs": 24, "cis": 44, "wcag": 55, "rfc": 22, "cwe25": 25, "iso": 9})
         for s in standards.catalog()["standards"]:
             for i in s["items"]:
                 self.assertTrue(i["url"].startswith("https://") and all(i["title"]), i)

@@ -56,6 +56,7 @@ class Bag:
     groups: set = field(default_factory=set)      # o'z Maven guruhi / Go tashkiloti
     pkgs: list = field(default_factory=list)
     private: int = 0
+    inner: list = field(default_factory=list)     # ichki paketlar: hech qayerga yuborilmaydi, faqat mahalliy SBOM'ga yoziladi
     unknown: int = 0                              # versiyasi aniq emas
     vague: dict = field(default_factory=dict)     # fayl → shundaylar soni
 
@@ -63,6 +64,7 @@ class Bag:
         name, version = str(name or ""), str(version or "")
         if not public:
             self.private += 1
+            self.inner.append(Pkg("", name, version, dev))
         elif not VER.match(version) or not SAFE.match(name):
             self.unknown += 1
         else:
@@ -359,6 +361,7 @@ def collect(root: Path, options: dict | None = None) -> tuple:
             for p in bag.pkgs[start:]:
                 if any(fnmatch(p.name, h) for h in hide):
                     bag.private += 1
+                    bag.inner.append(Pkg("", p.name, p.version, p.dev))
                     continue
                 p.where, p.sample = r, is_sample(r)
                 new.append(p)

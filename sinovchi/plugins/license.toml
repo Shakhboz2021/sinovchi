@@ -1,0 +1,11 @@
+[plugin]
+name = "license"
+api = 1
+description = "Tashqi paketlar litsenziyasi (SPDX) va SBOM (CycloneDX 1.6); faqat shu kompyuterdagi nusxalardan"
+module = "sinovchi.drivers.license"
+
+[checks.license]
+function = "check"
+
+[kinds_catalog."src.license"]
+title = "Manba: litsenziyalar va SBOM"

@@ -47,7 +47,7 @@ class BuiltinPluginsTest(TmpHome):
         reg = plugins.load(include_external=False)
         self.assertEqual(reg.problems, [])
         self.assertEqual(reg.stack_names(),
-                         ["gradle", "maven", "flutter", "web", "node", "go", "rust", "dotnet", "swift", "python"])
+                         ["gradle", "maven", "flutter", "web", "node", "go", "rust", "dotnet", "xcode", "swift", "python"])
         self.assertTrue({"exit", "junit", "flutter", "dart-analyze", "checkstyle", "sarif", "unittest", "pytest", "ruff",
                          "jest-json", "eslint", "go-test", "cargo", "clippy", "trx", "swift"} <= set(reg.parsers()))
         for p in reg.plugins.values():

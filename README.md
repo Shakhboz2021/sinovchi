@@ -38,6 +38,10 @@ Turi aniqlanadi, konfiguratsiya yoziladi, tekshiruvlar yuritiladi. Har qanday ki
 | `src.inventory` | fayllar soni, turlari, hajmi, bitta fayl uchun sha256, juda katta fayllar, uzilgan symlink |
 | `src.secrets` | tokenlar, maxfiy kalitlar, URL ichidagi parol, PINFL/pasport/telefon/karta. Qiymat yozilmaydi — faqat joyi; `.env` ichi o'qilmaydi |
 | `src.formats` | JSON, TOML, XML/plist, Python, bash, .mjs/.cjs sintaksisi; ZIP, PDF, rasm butunligi; git konflikt belgilari |
+| `sec.infra` | Dockerfile, compose, Kubernetes, GitHub Actions: root, privileged, Docker soketi, ochiq sir va baza porti, begona amal |
+| `src.license` | paketlar litsenziyasi (SPDX), GPL/AGPL ogohlantirishi, `sbom.cdx.json` (CycloneDX 1.6). Tarmoqqa chiqilmaydi |
+| `db.migration` | DROP/TRUNCATE, WHERE'siz UPDATE/DELETE, DEFAULT'siz NOT NULL, qulflaydigan indeks, takror yoki o'zgartirilgan versiya |
+| `web.perf` | LCP, CLS, FCP, TTFB, TBT: sekin 4G, 4x sekin protsessor, uch o'lchov medianasi |
 | `bin.audit` | Mach-O/ELF/PE: arxitektura, PIE/NX/RELRO/ASLR, imzo, mahalliy kutubxonalar, ichidagi tokenlar |
 | `image.audit` | Docker image: root, env va tarixdagi sirlar, portlar, hajm (image yo'q bo'lsa `docker pull`) |
 | `web.smoke` | sahifa kompyuter va telefon o'lchamida: status, skript xatolari, sig'ishi, sarlavhalar, skrinshotlar |
@@ -117,6 +121,7 @@ bin/sinovchi standards -p demo          # oxirgi yugurish; --all — hamma bandl
 | OWASP Top 10 | 2025 | `sec.sast`, `sec.deps`, `src.secrets`, `sec.dast`, `be.security`; bandlar CWE'dan OWASP'ning o'z ro'yxati bo'yicha |
 | OWASP API Security Top 10 | 2023 | `be.security` |
 | OWASP MASVS | 2.1.0 | `app.audit`; mobil loyihada `sec.sast` va `src.secrets` ham |
+| CIS Docker Benchmark | 1.6.0, 4 va 5-bo'lim | `sec.infra` (Kubernetes uchun Pod Security Standards ham) |
 | WCAG (A, AA) | 2.2 | `web.smoke`, axe-core bilan: A buzilgan — yiqildi, AA — ogohlantirish |
 | IETF RFC | 22 ta, 2026 | `sec.dast` (TLS, sertifikat, HSTS, cookie, HTTP, security.txt), `be.security` (401, JWT, 429), `be.api` (sana, UUID, URI, JSON), `sec.sast`, `src.formats` |
 | CWE Top 25 | 2026 | yuqoridagilarning hammasi |
@@ -155,6 +160,23 @@ Sozlama, manifest, resurs o'zgargan yoki bog'lanish noaniq bo'lsa — to'liq yur
 
 Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi; fayllar o'zgargan bo'lsa, yangi aniqlangan turlar qo'shiladi.
 To'liq qayta o'rganish: `sinovchi study -p <loyiha>`.
+
+### Testlarning o'zi ishonchlimi
+Sukut bo'yicha o'chiq (sekin), tanlansa yuradi: `sinovchi run -p <loyiha> -k test.mutation`.
+
+- `test.mutation` — kod **nusxada** ataylab buziladi (`<` → `<=`, `and` → `or` …). Testlar sezmagan har joy ogohlantirish. Nusxa macOS
+  `sandbox-exec` ichida yuradi: tashqariga yozish, internet va begona jarayonlar yopiq. Himoya bo'lmagan tizimda va Xcode loyihasida yurmaydi.
+- `test.coverage` — Python 3.12+, Jest/Vitest, Flutter, Go, SwiftPM, Xcode, JaCoCo. 8 va undan ko'p shartli fayl yarmidan kam yursa — ogohlantirish.
+- `test.flaky` — testlar 5 marta yuritiladi, goh o'tib goh yiqilgani topiladi. Doim yiqiladigani beqaror emas.
+```toml
+[kinds."test.mutation".options]
+minutes = 10        # vaqt chegarasi
+max = 40            # nechta joy buziladi
+min = 80            # sezgirlik bundan past bo'lsa yiqiladi (test.coverage da ham bor)
+[kinds."src.license".options]
+deny = ["AGPL-*"]   # yoki allow = ["MIT", "Apache-2.0"]
+```
+Xcode loyihasi (`.xcodeproj`, `.xcworkspace`) `mob.unit` bo'lib aniqlanadi: XCTest va Swift Testing. Faqat yopiq turgan simulyator olinadi.
 
 ### Tashqi paketlar (`sec.deps`)
 Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq

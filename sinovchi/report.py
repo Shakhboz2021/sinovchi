@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .kinds import title
 
+# loyihada bunday fayl bo'lmasa tekshiradigan narsa ham yo'q: xulosa «qamrov to'liq emas» bo'lmaydi
+IF_PRESENT = {"sec.infra", "src.license", "db.migration"}
 ICON = {"passed": "✅", "failed": "❌", "error": "⚠️", "skipped": "⏭", "flaky": "🔁", "not_applicable": "—"}
 WORD = {"passed": "o'tdi", "failed": "yiqildi", "error": "xato", "skipped": "o'tkazildi", "flaky": "beqaror",
         "not_applicable": "taalluqli emas"}
@@ -31,7 +33,8 @@ def verdict(data: dict) -> tuple:
     flaky = [c for s in suites for c in s["cases"] if c["status"] == "flaky"]
     if flaky:
         cond.append(f"beqaror testlar: {len(flaky)} ta")
-    na = [s for s in suites if s["status"] in ("not_applicable", "skipped") and s["kind"] != "regression"]
+    na = [s for s in suites if s["status"] in ("not_applicable", "skipped") and s["kind"] != "regression"
+          and not (s["status"] == "not_applicable" and s["kind"] in IF_PRESENT)]
     if na:
         cond.append("bajarilmagan turlar: " + ", ".join(f"{title(s['kind'])} ({s['repo']})" for s in na))
     part = [s for s in suites if s.get("message", "").startswith("qisman:")]

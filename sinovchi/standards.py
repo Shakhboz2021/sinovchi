@@ -24,6 +24,14 @@ RFC_OF = {"jwt-tekshiruvsiz": ("RFC 8725",), "eski-tls": ("RFC 8996",)}
 RFC = {"sec.dast": (9110, 9111, 6265, 6797, 7617, 9116, 8996, 9325, 9846, 5280, 9525), "be.security": (9110, 6750, 7519, 8725, 6585, 9457, 8259),
        "be.api": (9110, 8259, 3339, 9562, 3986, 9457), "src.formats": (8259,), "sec.sast": (8996, 8725, 9700)}
 LEAK = {"pasport": "CWE-359", "telefon": "CWE-359", "pinfl": "CWE-359", "karta": "CWE-359", "env-git'da": "CWE-540", "kalit-fayli": "CWE-540"}
+# sozlama qoidasi → CIS Docker Benchmark 1.6.0 bandi va CWE
+INFRA = {"docker-root": ("CIS 4.1", "CWE-250"), "docker-teg": ("CIS 4.2",), "docker-update": ("CIS 4.7",), "docker-add": ("CIS 4.9",),
+         "docker-sir": ("CIS 4.10", "CWE-798"), "docker-yuklama": ("CIS 4.11", "CWE-494"), "ssh-ichida": ("CIS 5.7",), "ortiqcha-huquq": ("CIS 5.4", "CWE-250"),
+         "imtiyozli": ("CIS 5.5", "CWE-250"), "server-papkasi": ("CIS 5.6",), "host-network": ("CIS 5.10",), "xotira-chegarasiz": ("CIS 5.11", "CWE-770"),
+         "ochiq-baza": ("CIS 5.14",), "host-pid": ("CIS 5.16",), "host-ipc": ("CIS 5.17",), "host-uts": ("CIS 5.21",), "himoya-ochirilgan": ("CIS 5.22",),
+         "huquq-oshirish": ("CIS 5.26", "CWE-250"), "host-userns": ("CIS 5.31",), "docker-socket": ("CIS 5.32", "CWE-250"), "k8s-root": ("CIS 4.1", "CWE-250"),
+         "k8s-hamma-huquq": ("CWE-269",), "ochiq-sir": ("CWE-798",), "actions-inyeksiya": ("CWE-94",), "actions-begona-kod": ("CWE-829",),
+         "actions-versiya": ("CWE-829",), "actions-huquq": ("CWE-250",)}
 OTHER = {"root": "CWE-250", "env-sir": "CWE-526", "tarixda-sir": "CWE-538", "mahalliy-kutubxona": "CWE-426",
          "imzosiz": "A08:2025", "imzo-buzuq": "A08:2025"}
 NOT_SECRET = {"topilmadi", "o'qilmadi"}
@@ -44,11 +52,11 @@ COOKIE = {"httponly": "CWE-1004", "secure": "CWE-614", "samesite": "CWE-1275"}
 WCAG_AUTO = ("1.1.1", "1.2.1", "1.2.2", "1.3.1", "1.3.4", "1.3.5", "1.4.1", "1.4.2", "1.4.3", "1.4.4", "1.4.12", "2.1.1", "2.2.1", "2.2.2",
              "2.4.1", "2.4.2", "2.4.4", "2.5.3", "2.5.8", "3.1.1", "3.1.2", "3.3.2", "4.1.2")
 ISO = {"functional": ("be.unit", "be.integration", "be.api", "mob.unit", "mob.widget", "mob.e2e", "web.unit", "web.e2e", "web.smoke", "acceptance"),
-       "performance": ("be.load",), "compatibility": ("be.api", "mob.contract"), "interaction": ("web.smoke", "mob.i18n", "mob.golden"),
-       "reliability": ("be.load",), "security": ("src.secrets", "sec.sast", "sec.deps", "sec.dast", "be.security", "app.audit", "bin.audit", "image.audit"),
-       "maintainability": ("be.static", "mob.static", "web.static", "src.formats"), "flexibility": ("image.audit", "bin.audit"), "safety": ()}
+       "performance": ("be.load", "web.perf"), "compatibility": ("be.api", "mob.contract"), "interaction": ("web.smoke", "mob.i18n", "mob.golden"),
+       "reliability": ("be.load", "db.migration", "test.flaky"), "security": ("src.secrets", "sec.sast", "sec.deps", "sec.dast", "sec.infra", "be.security", "app.audit", "bin.audit", "image.audit"),
+       "maintainability": ("be.static", "mob.static", "web.static", "src.formats", "test.mutation", "test.coverage"), "flexibility": ("image.audit", "bin.audit"), "safety": ()}
 # standart → u tegishli bo'ladigan turlar (bo'sh — har doim)
-NEEDS = {"api": ("be.",), "masvs": ("mob.", "app."), "wcag": ("web.", "sec.dast")}
+NEEDS = {"api": ("be.",), "masvs": ("mob.", "app."), "wcag": ("web.", "sec.dast"), "cis": ("sec.infra",)}
 STATES = ("found", "clean", "off", "manual")
 
 
@@ -82,7 +90,7 @@ def expand(refs, mobile: bool = False) -> list:
         out += _index()[1].get(r, [])
         if mobile and r in MOBILE:
             out.append(MOBILE[r])
-    rank = ("CWE", "A0", "A1", "API", "MASVS", "WCAG", "RFC")
+    rank = ("CWE", "A0", "A1", "API", "MASVS", "CIS", "WCAG", "RFC")
     return sorted(dict.fromkeys(out), key=lambda r: next((i for i, p in enumerate(rank) if r.startswith(p)), 9))
 
 
@@ -95,6 +103,8 @@ def case_refs(kind: str, name: str, classname: str = "", message: str = "") -> l
     kb, rule = base(kind), _rule(name)
     if kb == "sec.sast":
         return [SAST[rule], *RFC_OF.get(rule, ())] if rule in SAST else []
+    if kb == "sec.infra":
+        return list(INFRA.get(rule, ()))
     if kb == "src.formats":
         return ["RFC 8259"] if rule == "json-takror-kalit" or rule == "format-xato" and name.lower().endswith(".json") else []
     if kb == "src.secrets":
@@ -156,6 +166,7 @@ def _known() -> dict:
     put("sec.dast", ["CWE-552", "CWE-497", "CWE-942", "CWE-319", *COOKIE.values()])
     put("image.audit", ["CWE-250", "CWE-526", "CWE-538"])
     put("bin.audit", ["CWE-426", "CWE-798", "A08:2025"])
+    put("sec.infra", [r for v in INFRA.values() for r in v])
     put("web.smoke", ["A02:2025", *(f"WCAG {n}" for n in WCAG_AUTO)])
     for k, nums in RFC.items():
         put(k, [f"RFC {n}" for n in nums])
@@ -186,7 +197,7 @@ def coverage(data: dict) -> list:
                 h = hits.setdefault(x, {"bad": 0, "warn": 0, "places": []})
                 h["bad" if bad else "warn"] += 1
                 h["places"].append(c["name"].split(" @ ", 1)[-1])
-    known, kinds, out = _known(), [s["kind"] for s in suites] + list(data.get("gaps") or []), []
+    known, kinds, out = _known(), [s["kind"] for s in suites if s["kind"] != "sec.infra" or s["status"] != "not_applicable"] + list(data.get("gaps") or []), []
     for st in catalog()["standards"]:
         need = NEEDS.get(st["key"])
         rows = []

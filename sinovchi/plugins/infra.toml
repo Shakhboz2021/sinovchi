@@ -1,0 +1,11 @@
+[plugin]
+name = "infra"
+api = 1
+description = "Server sozlamalari: Dockerfile, compose, Kubernetes, GitHub Actions (faqat o'qiladi)"
+module = "sinovchi.drivers.infra"
+
+[checks.infra]
+function = "check"
+
+[kinds_catalog."sec.infra"]
+title = "Xavfsizlik: server sozlamalari"

@@ -1,0 +1,12 @@
+[plugin]
+name = "webperf"
+api = 1
+description = "Sahifa tezligi: LCP, CLS, FCP, TTFB, TBT telefon sharoitida (Playwright, web.dev chegaralari)"
+module = "sinovchi.drivers.webperf"
+
+[checks.webperf]
+function = "check"
+
+[kinds_catalog."web.perf"]
+title = "Web: sahifa tezligi"
+area = "web"

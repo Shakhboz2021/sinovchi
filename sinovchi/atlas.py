@@ -19,7 +19,7 @@ from .drivers.anyinput import SKIP_DIRS, TEXT_LIMIT, _decode, is_env, list_files
 
 SCHEMA = 1
 NAME = ".sinovchi"
-CODE = ("atlas.py", "study.py", "drivers/anyinput.py", "drivers/sectest.py")
+CODE = ("atlas.py", "study.py", "drivers/deps.py", "drivers/infra.py", "drivers/anyinput.py", "drivers/sectest.py")
 HASH_LIMIT = 50 * 1024 ** 2                              # bundan katta fayl: hajmi va vaqti
 IGNORED_LIMIT = 2000                                     # git ko'rmaydigan bitta papkadan ko'pi bilan
 BUILD_DIRS = SKIP_DIRS | {".symlinks", "ephemeral", ".kotlin", ".cxx", ".cache", "coverage", "bin", "obj", "out", ".terraform", ".pytest_cache",

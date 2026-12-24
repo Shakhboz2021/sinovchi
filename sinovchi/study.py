@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import atlas, http, paths
+from .drivers import deps
+from .drivers.infra import DOCKER
 from .drivers.anyinput import is_env
 from .drivers.sectest import GENERATED
 from .kinds import base, title
@@ -67,13 +69,26 @@ WHY = {
     "be.security": "Tokensiz kirish (401), rollar (403), birovning ma'lumoti (IDOR)", "app.audit": "Manifest, ruxsatlar, ilova ichidagi sirlar",
     "bin.audit": "Himoya bayroqlari, imzo, ichidagi sirlar", "image.audit": "root, env sirlari, ochiq portlar",
     "web.smoke": "Kompyuter va telefon o'lchamida ochiladi, xato va sig'ishini ko'radi, skrinshot oladi",
+    "web.perf": "Sahifa telefonda qancha tez ochilishi: LCP, CLS, FCP, TTFB, TBT (web.dev chegaralari)",
+    "sec.infra": "Dockerfile, compose, Kubernetes, GitHub Actions: root, ochiq port, sir, begona amal (CIS, CWE)",
+    "src.license": "Paketlar litsenziyasi va tarkib ro'yxati (SBOM, CycloneDX). Internetga chiqilmaydi",
+    "db.migration": "Migratsiya ma'lumotni o'chirmaydimi, jadvalni qulflamaydimi, versiyalar takrorlanmaydimi",
+    "test.mutation": "Nusxada kod ataylab buziladi: testlar sezmasa, o'sha joy aslida tekshirilmayapti. Sekin",
+    "test.coverage": "Testlar kodning qaysi qatorlariga yetadi va qaysi murakkab fayl chetda qolgan. Testlar yana bir marta yuradi",
+    "test.flaky": "Testlar besh marta yuritiladi: goh o'tib, goh yiqiladiganlari topiladi. Sekin",
     "be.api": "Javoblar OpenAPI sxemasiga mosligi",
 }
 GROUP_OF = {"be.api": "api", "mob.contract": "api", "be.load": "performance", "be.security": "security", "app.audit": "security",
             "bin.audit": "security", "image.audit": "security", "src.secrets": "security", "sec.sast": "security", "sec.deps": "security", "sec.dast": "security",
-            "web.smoke": "ui", "web.e2e": "ui", "mob.widget": "ui", "mob.golden": "ui", "mob.e2e": "ui", "mob.i18n": "ui",
+            "sec.infra": "security", "web.perf": "performance", "src.license": "quality", "db.migration": "quality",
+            "test.mutation": "quality", "test.coverage": "quality", "test.flaky": "quality", "web.smoke": "ui", "web.e2e": "ui", "mob.widget": "ui", "mob.golden": "ui", "mob.e2e": "ui", "mob.i18n": "ui",
             "src.inventory": "quality", "src.formats": "quality", "be.static": "quality", "mob.static": "quality", "web.static": "quality"}
-QUICK = {"src.inventory", "src.formats", "src.secrets", "sec.sast", "sec.deps", "app.audit", "bin.audit"}
+QUICK = {"src.inventory", "src.formats", "src.secrets", "sec.sast", "sec.deps", "sec.infra", "src.license", "db.migration", "app.audit", "bin.audit"}
+
+
+PACKAGES = set(deps.FILES)
+NEEDS_FILES = {"sec.infra": ("infra",), "db.migration": ("migrations",), "src.license": ("packages",)}
+INFRA_FILE = re.compile(r"(^|/)(?:\.github/workflows/|(?:docker-)?compose[^/]*\.ya?ml$|(?:[^/]*(?:k8s|kube|helm|deploy|manifest|chart)[^/]*/).*\.ya?ml$)", re.I)
 
 
 def profile_dir(project: str) -> Path:
@@ -157,7 +172,7 @@ def scan(cfg, maps: dict | None = None) -> dict:
     """Xaritalardan loyiha profili. Git ko'rmaydigan fayllar kuzatiladi, lekin profilga kirmaydi."""
     langs, frames, domains = Counter(), {}, Counter()
     p = {"files": 0, "lines": 0, "tests": 0, "endpoints": 0, "screens": 0, "docs": [], "openapi": [], "ci": False, "docker": False,
-         "migrations": 0, "locks": [], "summary": "", "complete": True}
+         "migrations": 0, "infra": 0, "packages": 0, "locks": [], "summary": "", "complete": True}
     logic, tested = [], set()
     roots = _source_roots(cfg)
     maps = look(cfg, True) if maps is None else maps
@@ -173,6 +188,8 @@ def scan(cfg, maps: dict | None = None) -> dict:
             p["files"] += 1
             p["ci"] |= bool(CI.search(r))
             p["docker"] |= name == "Dockerfile" or bool(re.match(r"(docker-)?compose\.ya?ml$", name))
+            p["infra"] += bool(DOCKER.search(name) or INFRA_FILE.search(r))
+            p["packages"] += name in PACKAGES
             p["migrations"] += bool(re.search(r"(^|/)(?:migrations?|liquibase|flyway|changelog)/", r, re.I))
             if DOCS.match(r):
                 p["docs"].append(pre + r)
@@ -264,6 +281,8 @@ def suggest(cfg, p: dict) -> list:
         kb = base(k.id)
         group = GROUP_OF.get(kb, "functional")
         own = bool(k.cmd)
+        if NEEDS_FILES.get(kb) and p["source"] and not any(p.get(x) for x in NEEDS_FILES[kb]):
+            continue                                        # bunday fayl yo'q — tur «taalluqli emas» bo'lardi
         why = WHY.get(kb) or (f"Loyihada bor: {' '.join(k.cmd)}" if own else title(kb))
         if own and kb.endswith(".unit") and p["tests"] and len(cfg.repos) == 1:
             why = f"Loyihaning o'z testlari ({p['tests']} ta test fayli): {' '.join(k.cmd)}"
@@ -273,7 +292,7 @@ def suggest(cfg, p: dict) -> list:
         need = _missing_tool(cfg, k)
         name = title(kb) + (f" · {k.repo}" if k.repo and len(cfg.repos) > 1 else "")
         add(k.id, group, name, why, "setup" if need else "ready", [k.id], need, quick=kb in QUICK or kb in ("web.smoke", "image.audit", "be.api"),
-            runs_code=own)
+            runs_code=own or kb.startswith("test."))
 
     have = {base(k) for k in cfg.kinds}
     ctx = profile_dir(cfg.name) / "context.md"

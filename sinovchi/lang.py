@@ -22,6 +22,10 @@ KINDS = {   # tur → (ru, en)
     "web.smoke": ("Страница в браузере", "Page in a browser"), "src.inventory": ("Состав файлов", "File inventory"),
     "src.secrets": ("Секреты и личные данные", "Secrets and personal data"), "src.formats": ("Форматы и синтаксис", "Formats and syntax"),
     "sec.sast": ("Безопасность кода", "Code security"), "sec.deps": ("Сторонние пакеты", "Third-party packages"), "sec.dast": ("Безопасность стенда", "Live site security"),
+    "sec.infra": ("Настройки сервера", "Server settings"), "src.license": ("Лицензии и состав пакетов", "Licences and package list"),
+    "web.perf": ("Скорость страницы", "Page speed"), "db.migration": ("Миграции базы", "Database migrations"),
+    "test.mutation": ("Качество тестов: мутации", "Test quality: mutations"), "test.coverage": ("Качество тестов: покрытие", "Test quality: coverage"),
+    "test.flaky": ("Качество тестов: нестабильные", "Test quality: flaky tests"),
     "acceptance": ("Приёмочные сценарии", "Acceptance scenarios"), "regression": ("Регрессия", "Regression"), "manual": ("Ручная проверка", "Manual QA"),
 }
 
@@ -178,6 +182,24 @@ TOPICS = {
     "authz": (("Kirish huquqi noto'g'ri tekshiriladi", "Serverda huquq tekshiruvini qo'shing: begona foydalanuvchi ma'lumotni ko'rmasin."),
               ("Права доступа проверяются неправильно", "Добавьте проверку прав на сервере: чужие данные не должны быть видны."),
               ("Access rights are checked incorrectly", "Add the check on the server so that nobody sees other people's data.")),
+    "infra": (("Server sozlamasi xavfli", "Ko'rsatilgan qatorni xabardagidek yoping, keyin xizmatni qayta ko'taring."),
+              ("Опасная настройка сервера", "Исправьте указанную строку, как сказано в сообщении, и перезапустите сервис."),
+              ("A server setting is unsafe", "Fix the line shown as the message says, then restart the service.")),
+    "license": (("Paket litsenziyasi loyihaga to'g'ri kelmasligi mumkin", "Paketni almashtiring yoki shartini yurist bilan kelishing."),
+                ("Лицензия пакета может не подойти проекту", "Замените пакет или согласуйте условия с юристом."),
+                ("A package licence may not suit the project", "Replace the package, or agree the terms with a lawyer.")),
+    "speed": (("Sahifa telefonda sekin ochiladi", "Katta rasm va skriptlarni kamaytiring, server javobini tezlashtiring."),
+              ("Страница медленно открывается на телефоне", "Уменьшите крупные картинки и скрипты, ускорьте ответ сервера."),
+              ("The page opens slowly on a phone", "Cut down large images and scripts, and speed up the server response.")),
+    "migration": (("Baza migratsiyasi xavfli", "Zaxira nusxa oling va amalni bosqichlarga bo'ling."),
+                  ("Опасная миграция базы", "Сделайте резервную копию и разбейте изменение на шаги."),
+                  ("A database migration is risky", "Take a backup and split the change into steps.")),
+    "weaktest": (("Testlar kamchilikni sezmaydi", "Shu joyni haqiqatan tekshiradigan test yozing."),
+                 ("Тесты не замечают поломку", "Напишите тест, который действительно проверяет это место."),
+                 ("The tests miss a defect", "Write a test that really checks this place.")),
+    "flaky": (("Test goh o'tadi, goh yiqiladi", "Vaqt, tartib yoki tarmoqqa bog'liqligini toping va olib tashlang."),
+              ("Тест то проходит, то падает", "Найдите зависимость от времени, порядка или сети и уберите её."),
+              ("A test passes sometimes and fails sometimes", "Find what depends on time, order or the network, and remove it.")),
     "test": (("Test yiqildi", "Testni alohida yuriting va kodda sababini toping, testni o'chirmang."),
              ("Тест не прошёл", "Запустите тест отдельно и найдите причину в коде, не удаляйте тест."),
              ("A test failed", "Run the test on its own and find the cause in the code. Do not delete the test.")),
@@ -190,10 +212,12 @@ _RULES = {
     "sign": ("imzosiz", "imzo-buzuq", "adhoc-imzo", "hardened-runtime"),
 }
 RULE_TOPIC = {r: t for t, rs in _RULES.items() for r in rs}
-KIND_TOPIC = {"src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.deps": "deps", "sec.dast": "webconf",
+KIND_TOPIC = {"sec.infra": "infra", "src.license": "license", "web.perf": "speed", "db.migration": "migration", "test.mutation": "weaktest",
+              "test.coverage": "weaktest", "test.flaky": "flaky",
+              "src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.deps": "deps", "sec.dast": "webconf",
               "bin.audit": "binary", "image.audit": "image", "app.audit": "app", "web.smoke": "page", "be.api": "api", "be.security": "authz"}
 # xabari vositadan keladigan toifalar: matn asl holida ko'rsatiladi
-RAW = {"static", "test", "api", "authz", "a11y", "deps", "rfc"}
+RAW = {"infra", "license", "speed", "migration", "weaktest", "flaky", "static", "test", "api", "authz", "a11y", "deps", "rfc"}
 
 
 def tr(key: str, lang: str, **kw) -> str:

@@ -1,0 +1,11 @@
+[plugin]
+name = "migration"
+api = 1
+description = "Baza migratsiyalari: ma'lumot yo'qotish, qulflash, takror va o'zgartirilgan versiyalar (bazaga ulanilmaydi)"
+module = "sinovchi.drivers.migration"
+
+[checks.migration]
+function = "check"
+
+[kinds_catalog."db.migration"]
+title = "Baza: migratsiyalar"
