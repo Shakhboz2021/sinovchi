@@ -11,6 +11,7 @@ import shutil
 import signal
 import sys
 import subprocess
+import threading
 import time
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
@@ -386,7 +387,23 @@ def merge_rerun(first: results.Suite, second: results.Suite) -> results.Suite:
     return first
 
 
+_PHONE = threading.Lock()                                # simulyator navbat bilan: parallel yurishlar bittasini talashmasin
+
+
 def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None) -> results.Suite:
+    if k.driver != "command" or not any(xcode.SIMULATOR in c for c in k.cmd) or not cfg.repos[k.repo].path.is_dir():
+        return _run_kind(cfg, k, run_dir, ctx_cache, only)
+    with _PHONE:
+        udid, why = xcode.simulator()
+        if why:
+            return results.Suite(kind=k.kind, repo=k.repo, cmd=redact(shlex.join(k.cmd)), status="error", message=why)
+        try:
+            return _run_kind(cfg, replace(k, cmd=[c.replace(xcode.SIMULATOR, udid) for c in k.cmd]), run_dir, ctx_cache, only)
+        finally:
+            xcode.close(udid)
+
+
+def _run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None) -> results.Suite:
     if k.driver != "command":
         return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {}, run_dir)
     repo = cfg.repos[k.repo]
@@ -404,12 +421,6 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None)
     if not repo.path.is_dir():
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
-    if any(xcode.SIMULATOR in c for c in k.cmd):
-        udid, why = xcode.simulator()
-        if why:
-            suite.status, suite.message = "error", why
-            return suite
-        k = replace(k, cmd=[c.replace(xcode.SIMULATOR, udid) for c in k.cmd])
     files = list(only) if only is not None else None
     if files and k.parser == "unittest":                 # discover ro'yxat olmaydi: modullar nomi bilan, papkasi import yo'lida
         head, start, flags, pattern = _discover(k.cmd)

@@ -39,6 +39,7 @@ def project(proj: Path) -> dict:
                    for b in [o.get("buildSettings") or {}])
     return {"tests": any("unit-test" in str(t.get("productType")) for t in targets),
             "apps": [t["name"] for t in targets if str(t.get("productType")).endswith((".application", ".framework")) and t.get("name")],
+            "ui": [t["name"] for t in targets if "ui-testing" in str(t.get("productType")) and t.get("name")],
             "ios": "iphone" in sdk or "auto" in sdk, "mac": "macosx" in sdk}
 
 
@@ -59,12 +60,14 @@ def detect(repo: Path) -> dict | None:
     dest = f"id={SIMULATOR}" if ios or not mac else "platform=macOS"
     top = [*spaces, *(p / "project.xcworkspace" for p in projects)]
     pinned = ["-onlyUsePackageVersionsFromResolvedFile"] if any((p / "xcshareddata/swiftpm/Package.resolved").is_file() for p in top) else []
+    ui = [n for i in info for n in i["ui"]]              # ilovani ochib tugmalarini bosadi: serverga yozishi mumkin, unit emas
     cmd = ["xcodebuild", "test", *where, "-scheme", name, "-destination", dest, "-parallel-testing-enabled", "NO", *pinned,
-           "COMPILER_INDEX_STORE_ENABLE=NO"]
+           *(f"-skip-testing:{n}" for n in ui), "COMPILER_INDEX_STORE_ENABLE=NO"]
     if dest == "platform=macOS":
         cmd.append("CODE_SIGNING_ALLOWED=NO")
     return {"kinds": {"mob.unit": {"cmd": cmd, "parser": "xcodebuild", "timeout": 3600}},
-            "notes": [f"Xcode: sxema «{name}»" + ("; simulyator yugurishda tanlanadi" if SIMULATOR in dest else "")]}
+            "notes": [f"Xcode: sxema «{name}»" + ("; simulyator yugurishda tanlanadi" if SIMULATOR in dest else "")]
+            + ([f"UI testlar yuritilmaydi (ilova haqiqiy serverga ulanishi mumkin): {', '.join(ui)}"] if ui else [])}
 
 
 def simulator() -> tuple:
@@ -86,6 +89,14 @@ def simulator() -> tuple:
         return "", "hamma iPhone simulyatori band — bittasini yoping, ochiq turganiga tegilmaydi"
     newest = max(d[0] for d in free)
     return min((d for d in free if d[0] == newest), key=lambda d: d[1])[2], ""
+
+
+def close(udid: str) -> None:
+    """Sinov ochgan simulyatorni yopadi. `simulator()` faqat yopiq turganini beradi, demak odamniki emas."""
+    try:
+        subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 _CASE = re.compile(r"^\s*Test Case '-\[(?P<cls>[\w.]+) (?P<name>\w+)\]' (?P<st>passed|failed|skipped) \((?P<sec>[\d.]+) seconds\)")

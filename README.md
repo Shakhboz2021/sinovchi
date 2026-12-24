@@ -177,7 +177,8 @@ min = 80            # sezgirlik bundan past bo'lsa yiqiladi (test.coverage da ha
 [kinds."src.license".options]
 deny = ["AGPL-*"]   # yoki allow = ["MIT", "Apache-2.0"]
 ```
-Xcode loyihasi (`.xcodeproj`, `.xcworkspace`) `mob.unit` bo'lib aniqlanadi: XCTest va Swift Testing. Faqat yopiq turgan simulyator olinadi.
+Xcode loyihasi (`.xcodeproj`, `.xcworkspace`) `mob.unit` bo'lib aniqlanadi: XCTest va Swift Testing. Faqat yopiq turgan simulyator olinadi, navbat bilan ishlatiladi va oxirida yopiladi.
+UI testlar yuritilmaydi: ular ilovani haqiqiy serverga ulashi mumkin.
 
 ### Tashqi paketlar (`sec.deps`)
 Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq
@@ -289,7 +290,7 @@ va `be.static` (`go vet ./...`).
 | `Cargo.toml` | `be.unit` | `cargo test --no-fail-fast` | `cargo` — logdan; kompilyatsiya xatosi crate bo'yicha «error» |
 | `Cargo.toml` | `be.static` | `cargo clippy --all-targets --message-format=json` | `clippy` — logdan |
 | `*.sln`, `*.csproj` | `be.unit` | `dotnet test --logger trx` | `trx` — `**/TestResults/*.trx` |
-| `Package.swift` | `be.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml` | `swift` — JUnit + XCTest log'idan sabab |
+| `Package.swift` | `be.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml`; faqat iOS paketi — `xcodebuild test -scheme <Nom>-Package` | `swift` — JUnit + XCTest log'idan sabab; `xcodebuild` |
 
 `target/`, `TestResults/`, `.build/` `.gitignore` da bo'lmasa — natija «error» (repo'da iz qoldi). `.xcodeproj` (xcodebuild) hali yo'q.
 

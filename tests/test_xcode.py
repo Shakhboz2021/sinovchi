@@ -3,13 +3,15 @@ import json
 import plistlib
 import subprocess
 import sys
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 from helpers import TmpHome
 
-from sinovchi import detect
+from sinovchi import config, detect, run
 from sinovchi.drivers import xcode
 
 LOG = """Test Suite 'FeeTests' started at 2026-12-24 14:46:19.281.
@@ -55,7 +57,7 @@ class DetectTest(TmpHome):
         self.assertEqual(cmd[cmd.index("-scheme") + 1], "Mini")
         self.assertIn("id={simulator}", cmd)
         self.assertNotIn("CODE_SIGNING_ALLOWED=NO", cmd)
-        self.assertEqual(xcode.project(self.tmp / "app" / "Mini.xcodeproj"), {"tests": True, "apps": ["Mini"], "ios": True, "mac": False})
+        self.assertEqual(xcode.project(self.tmp / "app" / "Mini.xcodeproj"), {"tests": True, "apps": ["Mini"], "ui": [], "ios": True, "mac": False})
 
     def test_shared_scheme_and_mac(self):
         cmd = self.make(pbx("macosx"), SCHEME.format("NO"))["kinds"]["mob.unit"]["cmd"]
@@ -63,10 +65,66 @@ class DetectTest(TmpHome):
         self.assertIn("platform=macOS", cmd)
         self.assertIn("CODE_SIGNING_ALLOWED=NO", cmd)
 
+    def test_ui_tests_are_skipped(self):
+        objs = plistlib.loads(pbx())["objects"]
+        objs["U"] = {"isa": "PBXNativeTarget", "name": "MiniUITests", "productType": "com.apple.product-type.bundle.ui-testing"}
+        d = self.make(plistlib.dumps({"objects": objs}))
+        self.assertIn("-skip-testing:MiniUITests", d["kinds"]["mob.unit"]["cmd"])
+        self.assertTrue(any("MiniUITests" in n for n in d["notes"]))
+
     def test_no_tests(self):
         d = self.make(pbx(tests=False), SCHEME.format("YES"))
         self.assertNotIn("mob.unit", d["kinds"])
         self.assertTrue(any("sxema topilmadi" in n for n in d["notes"]))
+
+
+class PackageTest(TmpHome):
+    def cmd(self, text, resolved=False):
+        d = self.tmp / "p"
+        d.mkdir(exist_ok=True)
+        (d / "Package.swift").write_text(text)
+        if resolved:
+            (d / "Package.resolved").write_text("{}")
+        return detect.detect(d)["kinds"]["be.unit"]
+
+    def test_ios_only_package_uses_simulator(self):
+        one = 'let package = Package(\n name: "Kit", platforms: [\n .iOS(.v17)\n], products: [.library(name: "Kit", targets: ["Kit"])%s])'
+        k = self.cmd(one % "")
+        self.assertEqual((k["parser"], k["cmd"][k["cmd"].index("-scheme") + 1]), ("xcodebuild", "Kit"))
+        self.assertIn("id={simulator}", k["cmd"])
+        self.assertNotIn("-onlyUsePackageVersionsFromResolvedFile", k["cmd"])
+        k = self.cmd(one % ', .library(name: "B", targets: ["B"])', resolved=True)
+        self.assertEqual(k["cmd"][k["cmd"].index("-scheme") + 1], "Kit-Package")
+        self.assertIn("-onlyUsePackageVersionsFromResolvedFile", k["cmd"])
+
+    def test_mac_package_stays_on_swift_test(self):
+        for p in ("platforms: [.iOS(.v17), .macOS(.v14)],", "", "// platforms: [.iOS(.v17)],\n"):
+            self.assertEqual(self.cmd(f'let package = Package(name: "Kit", {p} products: [])')["cmd"][:2], ["swift", "test"], p)
+
+
+class QueueTest(TmpHome):
+    def test_one_at_a_time_and_closed_after(self):
+        log, busy = [], []
+
+        def fake(cfg, k, *a):
+            busy.append(1)
+            log.append((k.cmd[0], len(busy)))
+            time.sleep(0.05)
+            busy.pop()
+            if k.cmd[1] == "yiqil":
+                raise RuntimeError
+        cfg = mock.Mock(repos={"r": mock.Mock(path=self.tmp)})
+        kinds = [config.KindConf(id=n, kind="mob.unit", repo="r", cmd=["id={simulator}", n]) for n in ("a", "b", "yiqil")]
+        with mock.patch.object(run, "_run_kind", fake), mock.patch.object(xcode, "simulator", return_value=("U1", "")), \
+                mock.patch.object(xcode, "close") as close, ThreadPoolExecutor(3) as ex:
+            done = [ex.submit(run.run_kind, cfg, k, self.tmp) for k in kinds]
+            errors = [f.exception() for f in done]
+        self.assertEqual(log, [("id=U1", 1)] * 3)
+        self.assertEqual(sum(e is not None for e in errors), 1)
+        self.assertEqual(close.call_args_list, [mock.call("U1")] * 3)
+        with mock.patch.object(xcode, "simulator", return_value=("", "band")), mock.patch.object(xcode, "close") as close:
+            s = run.run_kind(cfg, kinds[0], self.tmp)
+        self.assertEqual((s.status, s.message, close.called), ("error", "band", False))
 
 
 class SimulatorTest(unittest.TestCase):

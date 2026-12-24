@@ -1,18 +1,14 @@
 [plugin]
 name = "swift"
 api = 1
-description = "Swift Package Manager: swift test (XCTest, swift-testing)"
+description = "Swift Package Manager: swift test; faqat iOS paketi — xcodebuild va simulyator"
 module = "sinovchi.drivers.swift"
 
 [stack]
 markers = ["Package.swift"]
 priority = 90
+function = "detect"
 expected = ["be.unit"]
-
-[stack.kinds."be.unit"]
-cmd = ["swift", "test", "--parallel", "--xunit-output", ".build/sinovchi-xunit.xml"]
-reports = [".build/sinovchi-xunit*.xml"]
-parser = "swift"
 
 [parsers.swift]
 source = "report"
