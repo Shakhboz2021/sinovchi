@@ -106,6 +106,9 @@ sinovchi tools install playwright
 sinovchi tools link gapiring --model <gapiring-v2 papkasi> --python <venv>/bin/python --voice m1
 ```
 
+O'zbekcha ovoz atamalarni (run, OWASP, API) inglizcha talaffuzda o'qiydi: ro'yxat `sinovchi/native/say.uz.tsv` da. Biror so'z noto'g'ri eshitilsa,
+`~/.config/sinovchi/say.uz.tsv` ga «atama, tab, talaffuz» qatorini qo'shing; subtitrda atamaning o'zi qoladi.
+
 Gapiring Python'ida `numpy`, `soundfile`, `onnxruntime` va `tokenizers` kerak; ulashda to'rttasi ham tekshiriladi. `tokenizers` 1.0.1 da
 `Tokenizer.encode` yo'q va sintez «no attribute 'encode'» xatosi bilan yiqiladi, shuning uchun: `<venv>/bin/python -m pip install "tokenizers<0.23"`.
 

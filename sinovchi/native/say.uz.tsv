@@ -1,0 +1,34 @@
+# Atama → o'zbekcha ovoz uchun inglizcha talaffuzi. Subtitr va ekranda atamaning o'zi turadi.
+# Bosh harfli yozuv aynan shunday, kichik harfli — har qanday holda. O'zingizniki: ~/.config/sinovchi/say.uz.tsv
+run	ran
+build	bild
+unit	yunit
+UI	yu-ay
+E2E	end-tu-end
+API	ey-pi-ay
+OWASP	ouvasp
+MASVS	mas-vi-es
+CWE	si-dabalyu-ii
+RFC	ar-ef-si
+IETF	ay-i-ti-ef
+WCAG	vi-keg
+CIS	si-ay-es
+ISO	ayso
+SAST	sast
+DAST	dast
+SBOM	es-bom
+JSON	jeyson
+CORS	kors
+SQL	es-kyu-el
+Top 10	top ten
+Top 25	top tventi fayv
+backend	bekend
+git	git
+feature	ficher
+features	ficherz
+snapshot	snepshot
+swift	svift
+root	rut
+release	riliz
+cache	kesh
+tmp	temp

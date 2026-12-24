@@ -109,13 +109,35 @@ def brand(name: str) -> str:
     return " ".join(KEEP.get(x.lower()) or (x.upper() if len(x) <= 5 and not re.search(r"[aeiouy\d]", x, re.I) else x) for x in re.split(r"[-_ ]+", name) if x)
 
 
-def voiced(say: str) -> str:
-    """Ovoz uchun matn: atama asl holida, faqat o'qilishi aniqlanadi. Subtitrda o'zgarmaydi."""
-    say = re.sub(r"\bTop 10\b", "Top Ten", re.sub(r"\bTop 25\b", "Top Twenty Five", say))
+LETTER = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ey bi si di i ef ji eych ay jey key el em en ou pi kyu ar es ti yu vi dabalyu eks vay zi".split()))
+
+
+def _terms() -> dict:
+    """Atama → talaffuz; foydalanuvchi fayli ustun."""
+    out = {}
+    for f in (NATIVE / "say.uz.tsv", paths.config_dir() / "say.uz.tsv"):
+        if f.is_file():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                term, sep, say = line.partition("\t")
+                if sep and not line.startswith("#"):
+                    out[term.strip()] = say.strip()
+    return out
+
+
+def voiced(say: str, lang: str = "uz") -> str:
+    """Ovoz uchun matn. Fayl nomi so'zlarga bo'linadi; o'zbekcha ovozga atamaning inglizcha talaffuzi yoziladi (model uni yozilishidan topolmaydi)."""
     say = re.sub(r"\b([\w+-]+)\.(swift|kt|java|dart|py|tsx?|jsx?|go|rs|cs|xml|json|ya?ml|plist|png)\b", r"\1 \2", say)
     say = re.sub(r"\b\w*[a-z][A-Z]\w*\b", lambda m: m[0] if m[0] in KEEP.values() else re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", m[0]), say)
     say = re.sub(r"\bI (Pad|Phone)\b", r"i\1", re.sub(r"(?<!\w)\.(?=[a-z]{2,5}\b)", "", say))
-    return re.sub(r"(?<=\w)_(?=\w)|[«»“”]", lambda m: " " if m[0] == "_" else "", say)
+    say = re.sub(r"(?<=\w)_(?=\w)|[«»“”]", lambda m: " " if m[0] == "_" else "", say)
+    if lang != "uz":                                     # ruscha va inglizcha ovoz lotincha atamani o'zi o'qiydi
+        return say
+    terms = _terms()
+    low = {k: v for k, v in terms.items() if k.islower()}
+    if terms:
+        rx = "|".join(re.escape(k) for k in sorted(terms, key=len, reverse=True))
+        say = re.sub(rf"(?<!\w)(?:{rx})(?!\w)", lambda m: terms.get(m[0]) or low.get(m[0].lower()) or m[0], say, flags=re.I)
+    return re.sub(r"\b[B-DF-HJ-NP-TV-XZ]{2,5}\b", lambda m: "-".join(LETTER[c] for c in m[0]), say)      # notanish unlisiz qisqartma — harflab
 
 
 def _explained(data: dict, lang: str) -> list:
@@ -141,7 +163,9 @@ def _explained(data: dict, lang: str) -> list:
                                                       "." if any(r["broken"] for r in rules) else tr("say.checks.ok", lang))
         out.append({"kind": "checks", "rows": rules[:10], "say": say + ("" if stds else " " + tr("say.std.none", lang))})
     if stds:
-        out.append({"kind": "standards", "rows": stds, "say": tr("say.std", lang, list=join([x["name"].split(" (")[0] for x in stds], lang))})
+        names = [x["name"].split(" (")[0] for x in stds]             # ovozda har biri alohida gap: ro'yxatda qisqartmalar qo'shilib ketadi
+        out.append({"kind": "standards", "rows": stds, "say": tr("say.std", lang, list=join(names, lang)),
+                    "voice": tr("say.std", lang, list=". ".join(names)).replace(": ", ". ", 1)})
     return out
 
 
@@ -394,7 +418,7 @@ def system_voice(lang: str) -> str | None:
 
 def _voice(slides, tmp: Path, conf: dict, voice: str, lang: str = "uz") -> list:
     """Har jumlaga WAV; uzunliklari (sekund)."""
-    jobs = [{"text": voiced(s["say"]), "wav": str(tmp / f"v{i:02d}.wav")} for i, s in enumerate(slides)]
+    jobs = [{"text": voiced(s.get("voice") or s["say"], lang), "wav": str(tmp / f"v{i:02d}.wav")} for i, s in enumerate(slides)]
     if lang == "uz":
         _run([conf["python"], "-s", str(NATIVE / "synth.py"), conf["model"], voice], "ovoz sintezi",
              input=json.dumps(jobs, ensure_ascii=False), timeout=900)

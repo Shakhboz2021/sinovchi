@@ -1,6 +1,7 @@
 """0019: raqamlar nimani bildiradi — test darajasi, qoida va standart, oqibat."""
 import json
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -151,19 +152,36 @@ class LinkTest(TmpHome):
 class VoiceTest(unittest.TestCase):
     def test_terms_keep_their_form(self):
         self.assertEqual([video.brand(x) for x in ("bts-ios", "mening-ilovam", "crm_api", "app")], ["BTS iOS", "mening ilovam", "CRM API", "app"])
-        self.assertEqual(video.voiced("OWASP Top 10, CWE Top 25"), "OWASP Top Ten, CWE Top Twenty Five")
-        self.assertEqual(video.voiced("«root», BigIPadTests.swift, 10-qator"), "root, Big iPad Tests swift, 10-qator")
-        self.assertEqual(video.voiced("BTS iOS, UI, E2E"), "BTS iOS, UI, E2E")
+        with mock.patch.object(video.paths, "config_dir", return_value=Path("/yoq")):
+            for say, want in (("OWASP Top 10, CWE Top 25", "ouvasp top ten, si-dabalyu-ii top tventi fayv"), ("Oldingi run'ga", "Oldingi ran'ga"), ("Build bo'lmadi", "bild bo'lmadi"),
+                              ("«root», BigIPadTests.swift, 10-qator", "rut, Big iPad Tests svift, 10-qator"),
+                              ("BTS iOS, UI va API", "bi-ti-es iOS, yu-ay va ey-pi-ay"), ("Ui, qurunish, runet", "Ui, qurunish, runet")):     # so'z ichidagi «run» tegilmaydi
+                self.assertEqual(video.voiced(say), want)
+        self.assertEqual(video.voiced("OWASP Top 10, run", "en"), "OWASP Top 10, run")
+
+    def test_standards_are_read_one_by_one(self):
+        two = [{"name": "OWASP MASVS (x)", "about": ""}, {"name": "IETF RFC", "about": ""}]
+        rows = next(x for x in video.script(FULL) if x["kind"] == "standards")["rows"]
+        self.assertTrue(rows)
+        with mock.patch.object(video.levels, "used", return_value=[{**rows[0], **t} for t in two]):
+            x = next(x for x in video.script(FULL) if x["kind"] == "standards")
+        self.assertIn("OWASP MASVS. IETF RFC. ", x["voice"])
+        self.assertIn("OWASP MASVS va IETF RFC", x["say"])
 
     def test_voice_gets_the_readable_text(self):
         d = {**data(suite("be.unit", "passed")), "project": "bts-ios"}
         self.assertIn("BTS iOS", video.script(d)[0]["say"])
         with mock.patch.object(video, "_run") as run, mock.patch.object(video.wave, "open"):
             try:
-                video._voice([{"say": "OWASP Top 10"}], Path("/yoq"), {"python": "py", "model": "m"}, "m1")
+                video._voice([{"say": "ekrandagi matn", "voice": "OWASP Top 10"}], Path("/yoq"), {"python": "py", "model": "m"}, "m1")
             except TypeError:                                    # soxta wav uzunligi bo'linmaydi — bu yerda kerak emas
                 pass
-        self.assertEqual(json.loads(run.call_args.kwargs["input"])[0]["text"], "OWASP Top Ten")
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])[0]["text"], "ouvasp top ten")
+
+    def test_own_spelling_wins(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(video.paths, "config_dir", return_value=Path(t)):
+            (Path(t) / "say.uz.tsv").write_text("# izoh\nOWASP\tovosp\nPayme\tpeymi\n", encoding="utf-8")
+            self.assertEqual(video.voiced("OWASP, Payme, run"), "ovosp, peymi, ran")
 
     def test_run_is_not_translated(self):
         root = Path(video.__file__).parent
