@@ -160,9 +160,7 @@ def scan(cfg) -> dict:
     p["frameworks"] = sorted(frames)
     p["areas"] = sorted(set(frames.values()))
     p["domains"] = [d for d, _ in domains.most_common(6)]
-    p["stacks"] = sorted({r.stack for r in cfg.repos.values() if r.stack != "other"})
     p["docs"], p["openapi"] = p["docs"][:30], p["openapi"][:10]
-    p["targets"] = [{"name": t.name, "kind": t.kind} for t in cfg.targets.values()]
     return p
 
 
@@ -310,15 +308,24 @@ def context_md(cfg, p: dict, sugg: list) -> str:
     return "\n".join(L)
 
 
-def study(cfg) -> tuple:
-    """(natija lug'ati, papka) — profile.json va context.md yoziladi."""
+def study(cfg, fresh: bool = True) -> tuple:
+    """(natija lug'ati, papka) — profile.json va context.md yoziladi. fresh=False — git o'zgarmagan bo'lsa, eslab qolingani olinadi."""
+    from . import remember
     from . import targets as tg
     notes = []
     for r in cfg.repos.values():
         err = tg.ensure(r, cfg.name)
         if err:
             notes.append(f"{r.name}: manba olinmadi — {err}")
-    p = scan(cfg)
+    now, before = remember.states(cfg), (remember.read(cfg.name).get("study") or {}).get("state")
+    p = None if fresh else remember.cached_scan(cfg, now)
+    cached = p is not None
+    if not cached:
+        p = scan(cfg)
+        remember.keep_scan(cfg, now, p)
+    p["stacks"] = sorted({r.stack for r in cfg.repos.values() if r.stack != "other"})
+    p["targets"] = [{"name": t.name, "kind": t.kind} for t in cfg.targets.values()]
+    remember.keep_config(cfg)
     p["source"] = bool(_source_roots(cfg))
     if cfg.web:
         p["web"] = look_web(cfg)
@@ -328,7 +335,7 @@ def study(cfg) -> tuple:
     d = profile_dir(cfg.name)
     d.mkdir(parents=True, exist_ok=True)
     data = {"schema": SCHEMA, "project": cfg.name, "config": str(cfg.source or ""), "studied": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "groups": [{"id": g, "title": t} for g, t in GROUPS], "profile": p, "suggestions": sugg, "notes": notes, "context": str(d / "context.md")}
+            "groups": [{"id": g, "title": t} for g, t in GROUPS], "profile": p, "suggestions": sugg, "notes": notes, "memory": remember.about(cfg, now, cached, before), "context": str(d / "context.md")}
     (d / "context.md").write_text(context_md(cfg, p, sugg), encoding="utf-8")
     (d / "profile.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return data, d

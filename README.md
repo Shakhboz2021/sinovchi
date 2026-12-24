@@ -128,6 +128,12 @@ JWT tekshiruvi token nusxasini imzosiz qilib, bitta GET so'rov bilan stendga yub
 Fayllar: `standards.{uz,ru,en}.html`; `findings.sarif` da `external/cwe/cwe-N` yorliqlari. Tashqi vosita SARIF'idagi CWE ham o'qiladi.
 Plagin `ctx.covers += ["CWE-89"]` va `Case(refs=["CWE-89"])` bilan o'z bandlarini qo'shadi.
 
+### Loyiha xotirasi
+Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi. Git'da o'zgarish bo'lmasa (HEAD ham, commit qilinmagan fayllar ham),
+fayllar qayta o'qilmaydi. O'zgargan bo'lsa — qayta o'rganiladi: qo'lda kiritilgan sozlama qoladi, yangi aniqlangan turlar qo'shiladi.
+Git yo'q papka har safar o'rganiladi. Test natijasi keshdan berilmaydi, faqat oxirgi tekshiruvdan beri kod o'zgargani aytiladi.
+Xotira: `~/.local/share/sinovchi/profiles/<loyiha>/`; papkani o'chirsangiz, unutiladi. To'liq qayta o'rganish: `sinovchi study -p <loyiha>`.
+
 ### Tashqi paketlar (`sec.deps`)
 Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq
 versiyalar ochiq [OSV](https://osv.dev) bazasidan so'raladi. CRITICAL, HIGH va zararli paket yiqitadi, qolgani ogohlantirish.

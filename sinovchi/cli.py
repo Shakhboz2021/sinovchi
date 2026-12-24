@@ -1,12 +1,14 @@
 """sinovchi — buyruq qatori."""
 import argparse
+import contextlib
+import io
 import json
 import re
 import sys
 import tomllib
 from pathlib import Path
 
-from . import __version__, baseline, config, detect, dismiss, handoff, paths, report, results
+from . import __version__, baseline, config, detect, dismiss, handoff, paths, remember, report, results
 from . import run as runner
 from . import scenario as scen
 from . import verify as verify_mod
@@ -55,33 +57,68 @@ BASELINE = (("src.inventory", "inventory"), ("src.secrets", "secrets"), ("src.fo
 
 
 def _project_for(args) -> tuple:
-    """(konfiguratsiya fayli, xato kodi): shu narsaning loyihasi bo'lsa — o'sha, bo'lmasa `init`."""
+    """(konfiguratsiya fayli, xato kodi): shu narsaning loyihasi bo'lsa — o'sha, chiqarilgan bo'lsa — tiklanadi, bo'lmasa `init`."""
     from . import targets as tg
     try:
-        first = tg.classify(args.things[0], args.as_kind)
+        items = [tg.classify(x, args.as_kind) for x in args.things]
     except tg.TargetError as e:
         return None, _err(str(e))
-    loc = first.location.rstrip("/") if first.kind == "web" else first.location
+    first = items[0]
+    locs = [t.location.rstrip("/") if t.kind == "web" else t.location for t in items]
 
     def holds(f):                                        # shu narsa uchun oldin yaratilgan konfiguratsiyami
         old = config.load(f)
-        return loc in {str(r.path) for r in old.repos.values()} | {r.origin for r in old.repos.values()} \
+        return locs[0] in {str(r.path) for r in old.repos.values()} | {r.origin for r in old.repos.values()} \
             | {t.location for t in old.targets.values()} | {old.web.base_url if old.web else "", old.api.spec if old.api else ""}
 
     name, n = _slug(args.name or first.name), 1
     base = name
-    cfg_file = paths.project_config(name)
-    while cfg_file.exists() and not holds(cfg_file):
+    known = remember.find(locs, name if args.name else None)
+
+    def busy(name):                                      # nom boshqa loyihaniki (ro'yxatda yoki chiqarilgan)
+        f = paths.project_config(name)
+        return not holds(f) if f.exists() else not args.name and name != known and remember.exists(name)
+
+    while busy(name):
         if args.name:
-            return None, _err(f"«{name}» nomli boshqa loyiha bor ({cfg_file}) — --name bilan boshqa nom bering")
+            return None, _err(f"«{name}» nomli boshqa loyiha bor ({paths.project_config(name)}) — --name bilan boshqa nom bering")
         n += 1
         name = f"{base[:37]}-{n}"
-        cfg_file = paths.project_config(name)
+    if known and not paths.project_config(name).exists():
+        name = known
+    cfg_file = paths.project_config(name)
     args.name, args.output, args.force = name, None, False
     if cfg_file.exists():
         print(f"Loyiha bor: {cfg_file}")
         return cfg_file, 0
+    if name == known:
+        return cfg_file, _restore(args, cfg_file, all(t.kind == "source" for t in items))
     return cfg_file, cmd_init(args)
+
+
+def _restore(args, cfg_file: Path, local: bool) -> int:
+    """Chiqarilgan loyihani qaytaradi: sozlama tiklanadi, git o'zgargan bo'lsa — turlar qayta aniqlanib, yangilari qo'shiladi."""
+    d = remember.folder(args.name)
+    text = (d / "config.toml").read_text(encoding="utf-8")
+    added = []
+    if not (local and remember.is_same(args.name)):
+        tmp = d / "init.new.toml"
+        args.output, args.force = str(tmp), True
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cmd_init(args)
+        if code:
+            print(out.getvalue(), end="")
+            return code
+        fresh = tmp.read_text(encoding="utf-8")
+        tmp.unlink()
+        old = (d / "init.toml").read_text(encoding="utf-8") if (d / "init.toml").is_file() else None
+        text, added = remember.merge(text, old, fresh)
+        remember.keep_init(args.name, fresh)
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    cfg_file.write_text(text, encoding="utf-8")
+    print(f"Oldingi sozlama tiklandi: {cfg_file}" + (f"\nYangi aniqlandi: {', '.join(added)}" if added else ""))
+    return 0
 
 
 def cmd_test(args):
@@ -114,6 +151,19 @@ def _add_missing(cfg):
 STATE = {"ready": "✅ hozir yuradi", "setup": "🔧 kerak", "write": "✍️ test yozish kerak"}
 
 
+def _memory_lines(m: dict) -> list:
+    at = f" ({m['commit']}" + (f", commit qilinmagan fayl: {m['dirty']}" if m["dirty"] else "") + ")" if m["commit"] else ""
+    if m["cached"]:
+        out = [f"♻️ Git o'zgarmagan{at}: avval o'rganilgani ishlatildi"]
+    elif not m["git"]:
+        out = ["Git yo'q: har safar qaytadan o'rganiladi"]
+    else:
+        out = [f"Git'ga bog'landi{at}" + (f": oldingisidan beri {m['changed']} fayl o'zgargan" if m["changed"] else "")]
+    if m["git"] and m["last_run"]:
+        out.append(f"Oxirgi tekshiruv: {m['last_run']}, shundan beri kod " + ("o'zgarmagan" if m["same_since_run"] else "o'zgargan: qayta tekshiring"))
+    return out
+
+
 def cmd_study(args):
     """O'rganish: konfiguratsiya + profil + kontekst + takliflar. Hech narsa yuritilmaydi."""
     from . import study
@@ -124,7 +174,7 @@ def cmd_study(args):
         cfg = config.load(cfg_file)
     else:
         cfg = _cfg(args)
-    data, d = study.study(_add_missing(cfg))
+    data, d = study.study(_add_missing(cfg), fresh=not args.things)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
@@ -133,6 +183,7 @@ def cmd_study(args):
     if p["source"]:
         print("Tillar: " + (", ".join(x["name"] for x in p["languages"]) or "—") + f" · {p['files']} fayl, {p['lines']} qator")
         print(f"Freymvork: {', '.join(p['frameworks']) or '—'} · endpoint {p['endpoints']} · ekran {p['screens']} · test fayli {p['tests']}")
+    print("\n".join(_memory_lines(data["memory"])))
     for n in data["notes"]:
         print(f"⚠️ {n}")
     print("\nNimani test qilish mumkin:")
@@ -263,6 +314,8 @@ def cmd_init(args):
     config.parse(tomllib.loads(text))  # o'zimiz yozganini tekshiramiz
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
+    if target == paths.project_config(name):
+        remember.keep_init(name, text)
     print(f"Yozildi: {target}")
     print(f"Turlar: {', '.join(data['kinds']) or 'yo‘q'}")
     return 0

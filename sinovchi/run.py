@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import baseline as baseline_mod
+from . import remember
 from . import config, dismiss, gitguard, paths, plugins, results, standards
 from .config import Config, KindConf
 from .drivers import flutter, node, static
@@ -370,6 +371,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         err = tg.ensure(cfg.repos[rname], cfg.name)
         if err and progress:
             progress(f"⚠️ {rname}: manba olinmadi — {err}")
+    git_now = remember.states(cfg)                       # testlardan oldingi holat
     groups = {}
     for k in chosen:
         groups.setdefault(k.repo, []).append(k)
@@ -406,6 +408,9 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     data = results.write(run, run_dir / "results.json")
     export(data, run_dir, progress)
     (paths.runs_dir(cfg.name) / "latest").write_text(rid + "\n", encoding="utf-8")
+    if not only_extra:
+        remember.keep_run(cfg, git_now, rid)
+    remember.keep_config(cfg)
     return run, run_dir, data
 
 
