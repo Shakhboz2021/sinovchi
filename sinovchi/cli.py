@@ -165,7 +165,7 @@ def _memory_lines(m: dict) -> list:
         out.append(f"Oxirgi tekshiruv: {m['last_run']}" + (", shundan beri kod " + ("o'zgarmagan" if m["same_since_run"] else "o'zgargan: qayta tekshiring") if m["total"] else ""))
     if i["changed"]:
         out.append(f"Ta'siri: {i['changed']} o'zgargan fayl → {i['affected']} bog'liq fayl, {i['tests']} test fayli"
-                   + (f"; {i['wide']} tasining ta'siri importdan bilinmaydi" if i["wide"] else ""))
+                   + (f"; {i['wide']} tasining ta'sirini avtomatik bilib bo'lmaydi" if i["wide"] else ""))
     return out + [f"Xarita: {x}" for x in m["stores"]]
 
 
@@ -309,8 +309,9 @@ def cmd_init(args):
             if it.kind != "source":
                 print(f"  ochildi: {path}")
             found = detect.projects(path)
-            if it.kind != "source" and (not found or found[0][0] != ""):
-                # git/arxiv ildizi har doim yoziladi: `fetch` va `run` manbani shu yozuv orqali qayta oladi
+            if (not found or found[0][0] != "") and (it.kind != "source" or not any((path / rel / ".git").exists() for rel, _ in found)):
+                # ildiz ham yoziladi: ichki paketlardan tashqaridagi kod (masalan Xcode ilovasi) tekshiruvsiz qolmasin, git/arxiv esa
+                # shu yozuv orqali qayta olinadi. Ichki loyihalar alohida git repo bo'lsa — har biri o'z ildizi bilan
                 found.insert(0, ("", detect.detect(path)))
             for rel, d in found or [("", detect.detect(path))]:
                 key = key_for(f"{it.name}-{rel}" if rel else it.name)

@@ -59,6 +59,21 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(self.reach(d, "m/src/main/java/a/S.java"),
                          {"m/src/main/java/a/T.java", "m/src/main/java/c/V.java", "m/src/main/kotlin/b/U.kt", "m/src/test/java/b/UTest.java"})
 
+    def test_swift(self):
+        d = {"Core/Sources/Kit/Card.swift": "public struct Card {}\nprivate struct Row {}\n", "Core/Sources/Kit/CardExt.swift": "extension Card {}\n",
+             "Core/Sources/Kit/Text.swift": "extension String { var x: Int { 1 } }\n", "Core/Sources/All/All.swift": "@_exported import Kit\n",
+             "F/Sources/Pay/PayVM.swift": "import All\n@MainActor\nfinal class PayVM { let c: Card; enum State {} }\n",
+             "F/Sources/Other/Row.swift": "struct Row { let c: Card }  // Kit import qilinmagan\n",
+             "F/Sources/Pay/Doc.swift": "// PayVM haqida\nstruct Doc { @State var a = 1 }\n",
+             "App/Main.swift": "import Pay\nstruct Main { let v = PayVM() }\n", "F/Tests/PayTests/PayVMTests.swift": "@testable import Pay\nfinal class PayVMTests { let v: PayVM }\n"}
+        up = {"F/Sources/Pay/PayVM.swift", "App/Main.swift", "F/Tests/PayTests/PayVMTests.swift"}
+        self.assertEqual(self.reach(d, "Core/Sources/Kit/Card.swift"), up | {"Core/Sources/Kit/CardExt.swift"})
+        self.assertEqual(self.reach(d, "Core/Sources/Kit/CardExt.swift"), up)
+        self.assertEqual(self.reach(d, "F/Sources/Other/Row.swift"), set())
+        self.assertEqual(atlas.impact(m(d), m(d), ["Core/Sources/Kit/Text.swift"])["wide"], ["Core/Sources/Kit/Text.swift"])
+        new = m({**d, "Core/Sources/Kit/Card.swift": "public struct Karta {}\n"})
+        self.assertEqual(atlas.impact(new, m(d), ["Core/Sources/Kit/Card.swift"])["tests"], ["F/Tests/PayTests/PayVMTests.swift"])
+
     def test_deleted_file_still_has_impact(self):
         old = m({"a.py": "", "b.py": "import a\n", "test_b.py": "import b\n"})
         new = m({"b.py": "", "test_b.py": "import b\n"})
@@ -184,6 +199,21 @@ class FolderTest(TmpHome):
         subprocess.run(["git", "-C", str(self.r), "add", "-f", ".sinovchi/x"], check=True)
         self.study()
         self.assertEqual([x.name for x in self.d.iterdir()], ["x"])
+
+    def test_code_outside_inner_packages_is_covered(self):
+        r = git_repo(self.tmp / "ios").resolve()
+        for f, t in (("Core/Package.swift", "// swift-tools-version:5.9\n"), ("Core/Sources/Kit/A.swift", "public struct Alpha {}\n"),
+                     ("App/Main.swift", "import Kit\nstruct Main { let a: Alpha }\n")):
+            (r / f).parent.mkdir(parents=True, exist_ok=True)
+            (r / f).write_text(t)
+        self.assertEqual(sh("study", str(r))[0], 0)
+        self.assertTrue((r / ".sinovchi" / "index.json").is_file())
+        self.assertIn("- App/Main.swift", sh("map", "-p", "ios", "--impact", "Core/Sources/Kit/A.swift")[1])
+        w = self.tmp / "ish"                             # har biri alohida git repo — umumiy ildiz qo'shilmaydi
+        for n in ("a", "b"):
+            (git_repo(w / n) / "pyproject.toml").write_text('[project]\nname = "x"\n')
+        self.assertEqual(sh("study", str(w))[0], 0)
+        self.assertEqual(sorted(p.name for p in w.iterdir()), ["a", "b"])
 
     def test_read_only_folder(self):
         if os.geteuid() == 0:

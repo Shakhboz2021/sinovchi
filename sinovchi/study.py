@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -145,7 +146,11 @@ def _npm(text: str) -> dict:
 
 def look(cfg, fresh: bool = False) -> dict:
     """{ildiz: xarita} — o'zgarmagan fayllar `.sinovchi` dan olinadi."""
-    return {p: atlas.look(p, None if fresh else atlas.load(p)) for _, p in _source_roots(cfg)}
+    roots = [p for _, p in _source_roots(cfg)]
+    if not roots:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(8, len(roots))) as ex:
+        return dict(zip(roots, ex.map(lambda p: atlas.look(p, None if fresh else atlas.load(p)), roots)))
 
 
 def scan(cfg, maps: dict | None = None) -> dict:
@@ -388,9 +393,9 @@ def delta_md(d: dict) -> list:
         if not items:
             return []
         return [f"### {title_} ({len(items)})"] + [f"- {x}" for x in items[:n]] + ([f"- … yana {len(items) - n} ta"] if len(items) > n else [])
-    L += part("O'zgargan fayllar", d["changed"]) + part("Ta'sir qilishi mumkin, yaqinlari oldin (importlar bo'yicha)", d["affected"]) + part("Tegishli testlar", d["tests"])
-    L += part("Ta'siri importdan bilinmaydi — to'liq tekshirish kerak", d["wide"])
-    return L + ["", "Importda ko'rinmaydigan bog'lanish (API, DI, refleksiya, native, matnli nom) bu ro'yxatda yo'q."]
+    L += part("O'zgargan fayllar", d["changed"]) + part("Ta'sir qilishi mumkin, yaqinlari oldin (import va tur nomlari bo'yicha)", d["affected"]) + part("Tegishli testlar", d["tests"])
+    L += part("Ta'sirini avtomatik bilib bo'lmaydi — to'liq tekshirish kerak", d["wide"])
+    return L + ["", "Kodda nomi yozilmagan bog'lanish (API, DI, refleksiya, native, matnli nom) bu ro'yxatda yo'q."]
 
 
 def study(cfg, fresh: bool = True) -> tuple:

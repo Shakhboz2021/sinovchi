@@ -176,6 +176,7 @@ class MonorepoTest(TmpHome):
         self.assertEqual(cli.main(["init", str(root), "--name", "mono", "--output", str(out)]), 0)
         data = tomllib.loads(out.read_text(encoding="utf-8"))
         self.assertEqual({k: (v["path"], v["stack"]) for k, v in data["repos"].items()}, {
+            "mono": (str(root), "other"),                # ichki loyihalardan tashqaridagi kod ham qamrovda
             "mono-apps-web": (str(root / "apps" / "web"), "node"),
             "mono-services-a": (str(root / "services" / "a"), "go"),
             "mono-services-b": (str(root / "services" / "b"), "go")})

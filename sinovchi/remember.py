@@ -56,7 +56,9 @@ def _slim(m: dict) -> dict:
     """Asos uchun yetarlisi: mazmun belgisi va importlar (o'chirilgan faylning ta'sirini bilish uchun)."""
     out = {}
     for r, e in m["files"].items():
-        f = {k: v for k, v in (e.get("f") or {}).items() if k in ("test", "pub", "npm", "pkg") or k == "l" and "u" not in v}
+        f = {k: v for k, v in (e.get("f") or {}).items() if k in ("test", "pub", "npm", "pkg", "l")}
+        if "u" in f.get("l", {}):                        # ishlatilgan nomlar ro'yxati katta, eskisi kerak emas
+            f["l"] = {k: v for k, v in f["l"].items() if k != "u"}
         out[r] = {"h": e["h"], **({"f": f} if f else {})}
     return out
 

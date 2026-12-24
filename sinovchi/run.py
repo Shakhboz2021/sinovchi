@@ -513,9 +513,7 @@ def _leave(cfg: Config, maps: dict, data: dict, run_dir: Path) -> None:
     text = "\n".join(L) + "\n"
     for root, m in maps.items():
         try:
-            d = atlas.place(root)
-            if atlas.load(root) is None:
-                atlas.save(root, m)
+            d = atlas.place(root) if atlas.load(root) is not None else atlas.save(root, m)
             (d / "last-run.md").write_text(text, encoding="utf-8")
         except OSError:
             continue

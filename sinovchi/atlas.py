@@ -31,7 +31,8 @@ DOC = re.compile(r"\.(?:md|markdown|rst|adoc)$|(^|/)(?:LICENSE|CHANGELOG|AUTHORS
 DART, PY = {".dart"}, {".py"}
 JS = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte"}
 JVM = {".java", ".kt"}
-LINKED = DART | PY | JS | JVM
+SWIFT = {".swift"}
+LINKED = DART | PY | JS | JVM | SWIFT
 # bir faylga emas, hamma testga ta'sir qiladigan kod
 SHARED = re.compile(r"(^|/)(?:conftest\.py|setup\.py|flutter_test_config\.dart|[^/]*\.config\.[cm]?[jt]s|[^/]*(?:setup|globals?)[^/]*\.[cm]?[jt]sx?)$", re.I)
 NODE_CORE = set("assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https "
@@ -56,10 +57,16 @@ _JS_DYNAMIC = re.compile(r"\b(?:require|import)\s*\(\s*(?!['\"]|`[^`$]*`)[^)\s]|
 _PY = re.compile(r"^[ \t]*(?:from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+(\([^)]*\)|[^\n#;]+)|import[ \t]+([^\n#;]+))", re.M)
 _PY_DYNAMIC = re.compile(r"\bimport_module\s*\(|\b__import__\s*\(|\bpytest_plugins\b|\brunpy\.")
 _JVM = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+(?:\.\*)?)", re.M)
+# Swift'da fayllar bir-birini import qilmaydi: modul ichida bog'lanish tur nomi orqali. Faqat yuqori darajadagi, private bo'lmagan e'lonlar
+_SWIFT_DECL = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|open|internal|package|final|indirect|nonisolated|distributed)[ \t]+)*"
+                         r"(class|struct|enum|protocol|actor|typealias|extension)[ \t]+([A-Z]\w*)", re.M)
+_SWIFT_IMPORT = re.compile(r"^[ \t]*((?:@\w+[ \t]+|public[ \t]+)*)import[ \t]+(?:(?:class|struct|enum|protocol|func|var|typealias)[ \t]+)?(\w+)", re.M)
+_SWIFT_SKIP = re.compile(r"/\*.*?\*/|//[^\n]*|#?\"\"\".*?\"\"\"#?", re.S)
 
 
 def links(ext: str, text: str) -> dict:
-    """{"d": importlar, "x": 1 — dinamik import bor, "p"/"u" — JVM paketi va ishlatilgan nomlar}."""
+    """{"d": importlar, "x": 1 — dinamik import bor, "p" — JVM paketi, "u" — ishlatilgan tur nomlari, "t"/"e" — Swift'da e'lon qilingan
+    va kengaytirilgan turlar, "o" — qayta eksport qilingan modullar}."""
     out = {}
     if ext in DART:
         d = [q for stmt in _DART.findall(text) for q in _QUOTED.findall(stmt)]
@@ -84,6 +91,15 @@ def links(ext: str, text: str) -> dict:
         m = re.search(r"^\s*package\s+([\w.]+)", text, re.M)
         out["p"] = m.group(1) if m else ""
         out["u"] = sorted(set(re.findall(r"\b[A-Z]\w*", text)))[:400]
+    elif ext in SWIFT:
+        text = _SWIFT_SKIP.sub(" ", text)
+        found = _SWIFT_IMPORT.findall(text)
+        d = [name for _, name in found]
+        for k, v in (("o", {n for how, n in found if "@_exported" in how or "public" in how}),
+                     ("t", {n for w, n in _SWIFT_DECL.findall(text) if w != "extension"}), ("e", {n for w, n in _SWIFT_DECL.findall(text) if w == "extension"}),
+                     ("u", set(re.findall(r"\b[A-Z]\w*", text)))):
+            if v:
+                out[k] = sorted(v)
     else:
         return {}
     if d:
@@ -201,9 +217,18 @@ def _seal(root: Path) -> Path:
     return paths.data_dir() / "atlas" / hashlib.sha256(os.fsencode(root)).hexdigest()[:24]
 
 
+def _hidden(d: Path) -> bool:
+    try:
+        return (d / ".gitignore").read_text(encoding="utf-8") == "*\n"
+    except OSError:
+        return False
+
+
 def place(root: Path) -> Path:
     """`.sinovchi` joyi: loyiha ildizi. U symlink, git'da kuzatiladigan yoki yozib bo'lmaydigan bo'lsa — Sinovçi'ning o'z papkasi."""
     d = root / NAME
+    if _seal(root).is_file() and not d.is_symlink() and (d / "index.json").is_file() and _hidden(d) and os.access(d, os.W_OK):
+        return d                                         # o'zimizniki: git'dan qayta so'ramaymiz
     if not d.is_symlink() and (d.is_dir() or not d.exists()) and os.access(d if d.is_dir() else root, os.W_OK) \
             and not ((root / ".git").exists() and _git(root, "ls-files", "-z", "--", NAME)):
         return d
@@ -236,6 +261,15 @@ def save(root: Path, m: dict) -> Path:
 
 # --- bog'lanish ---
 
+def module(r: str) -> str:
+    """Swift moduli yo'ldan: Sources/X/…, Tests/X/… — X; Xcode ilovasida — birinchi papka."""
+    parts = r.split("/")
+    for i, x in enumerate(parts[:-2]):
+        if x in ("Sources", "Tests"):
+            return parts[i + 1]
+    return parts[0] if len(parts) > 1 else ""
+
+
 class Graph:
     """Kim kimga bog'liq. `new` — hozirgi fayllar, `old` — oldingi (o'chirilgan va o'zgargan fayllarning eski importlari ham hisobda)."""
 
@@ -261,6 +295,21 @@ class Graph:
         for pack, rs in self.packs.items():
             for r in rs:
                 self.stems[(pack, PurePosixPath(r).stem)].add(r)
+        self.types, self.exports, self.foreign = defaultdict(set), defaultdict(set), set()
+        for src in (new, old or {}):                     # nomi o'zgargan turning eski nomini ishlatganlar ham ko'rinsin
+            for r, e in src.items():
+                if PurePosixPath(r).suffix in SWIFT:
+                    l = (e.get("f") or {}).get("l") or {}
+                    for t in l.get("t", []):
+                        self.types[t].add(r)
+                    self.exports[module(r)] |= set(l.get("o", []))
+        for r, e in self.files.items():
+            if PurePosixPath(r).suffix in SWIFT:
+                ext = set(((e.get("f") or {}).get("l") or {}).get("e", []))
+                for t in ext & set(self.types):          # o'z turimiz kengaytmasi — o'sha turning bir qismi
+                    self.types[t].add(r)
+                if ext - set(self.types):                # String, View kengaytmasi: kim ishlatishi nomidan ko'rinmaydi
+                    self.foreign.add(r)
         for src in (new, old or {}):
             for r, e in src.items():
                 if src is new or new.get(r) is not e:
@@ -276,6 +325,19 @@ class Graph:
             for u in l.get("u", []):
                 for q in self.stems.get((pack, u), ()):
                     self._edge(r, q)
+        if ext in SWIFT:
+            seen, todo = {module(r)}, list(l.get("d", []))
+            for x in todo:                               # import qilingan modul va u qayta eksport qilganlari
+                if x not in seen:
+                    seen.add(x)
+                    todo += self.exports.get(x, ())
+            own = set(l.get("t", []))
+            for u in l.get("u", []):
+                if u not in own:
+                    for q in self.types.get(u, ()):
+                        if module(q) in seen:
+                            self._edge(r, q)
+            return
         for d in l.get("d", []):
             got = self._dart(p, d) if ext in DART else self._py(p, d) if ext in PY else self._js(r, p, d) if ext in JS else self._jvm(d)
             for q in got:
@@ -362,7 +424,7 @@ def impact(new: dict, old: dict, changed: list) -> dict:
     got = g.reach([r for r in changed if PurePosixPath(r).suffix in LINKED])
     live = sorted((r for r in got if r in new), key=lambda r: (got[r], r))     # yaqinlari oldin
     return {"changed": changed, "affected": [r for r in live if not g.is_test(r) and r not in changed], "tests": [r for r in live if g.is_test(r)],
-            "wide": [r for r in changed if not DOC.search(r) and (PurePosixPath(r).suffix not in LINKED or SHARED.search(r))]}
+            "wide": [r for r in changed if not DOC.search(r) and (PurePosixPath(r).suffix not in LINKED or SHARED.search(r) or r in g.foreign)]}
 
 
 def pick(new: dict, old: dict, changed: list, langs: set) -> tuple:

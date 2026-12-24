@@ -140,7 +140,7 @@ fayli; sayt, image va git repo ichidagi fayl uchun u `~/.local/share/sinovchi/pr
 
 - Git ko'rmaydigan fayllar ham kuzatiladi (`local.properties`, generatsiya qilingan kod); `build`, `Pods`, `node_modules` kabi yig'ma papkalar — yo'q.
 - Mazmuni o'zgargan fayl qayta o'qiladi, qolgani xaritadan olinadi. Git shart emas. `.env` ochilmaydi, faqat hajmi va vaqti kuzatiladi.
-- Bog'lanish importlardan olinadi (Dart, Python, JS/TS, Java, Kotlin). API, DI, refleksiya va native chaqiruv ko'rinmaydi.
+- Bog'lanish importlardan olinadi (Dart, Python, JS/TS, Java, Kotlin), Swift'da — modul va tur nomlaridan. API, DI, refleksiya va native chaqiruv ko'rinmaydi.
 - Begona yoki o'zgartirilgan `index.json` ga ishonilmaydi: hammasi qayta o'rganiladi. Ichidagi hech narsa ishga tushirilmaydi.
 
 ```
