@@ -1,0 +1,23 @@
+[plugin]
+name = "quality"
+api = 1
+description = "Testlarning o'zi qanchalik ishonchli: mutatsion sinov, kod qamrovi, beqaror testlar"
+module = "sinovchi.drivers.quality"
+
+[checks.mutation]
+function = "check_mutation"
+
+[checks.coverage]
+function = "check_coverage"
+
+[checks.flaky]
+function = "check_flaky"
+
+[kinds_catalog."test.mutation"]
+title = "Testlar sifati: mutatsion"
+
+[kinds_catalog."test.coverage"]
+title = "Testlar sifati: kod qamrovi"
+
+[kinds_catalog."test.flaky"]
+title = "Testlar sifati: beqaror testlar"

@@ -24,6 +24,7 @@ from .config import Config, KindConf
 from .drivers import flutter, node, static
 from .redact import redact
 
+LATE = {"flaky", "coverage", "mutation"}      # testlarni o'zi qayta yuritadi: asosiy yugurish bilan bir vaqtda bitta papkada yurmasin
 LOG_LIMIT = 20 * 1024 * 1024  # 20 MB dan katta log qisqartiriladi
 
 
@@ -61,7 +62,7 @@ def _exec(k: KindConf, cwd: Path, log: Path):
     env = {**os.environ, **k.env}
     with open(log, "wb") as fh:
         try:
-            proc = subprocess.Popen(k.cmd, cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT,
+            proc = subprocess.Popen([*k.wrap, *k.cmd], cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, start_new_session=True)
         except FileNotFoundError:
             return None, f"buyruq topilmadi: {k.cmd[0]}"
@@ -482,9 +483,10 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
             progress(f"⚠️ {rname}: manba olinmadi — {err}")
     maps = {} if only_extra else study.look(cfg)         # testlardan oldingi holat
     full, partial = {}, []
-    groups = {}
+    groups, late = {}, [k for k in chosen if k.driver in LATE]
     for k in chosen:
-        groups.setdefault(k.repo, []).append(k)
+        if k.driver not in LATE:
+            groups.setdefault(k.repo, []).append(k)
 
     ctx_cache = {}
 
@@ -514,6 +516,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         with ThreadPoolExecutor(max_workers=len(groups)) as ex:
             for suites in ex.map(do_repo, groups.values()):
                 run.suites += suites
+    run.suites += do_repo(late)
     order = {}
     for i, k in enumerate(chosen):
         order.setdefault(k.kind, i)

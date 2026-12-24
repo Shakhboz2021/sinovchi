@@ -15,7 +15,8 @@ NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 # Steklar va parser'lar plaginlardan keladi (sinovchi.plugins): stacks(), parsers().
 APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
-OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list, "private": list, "mirrors": list}
+OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list, "private": list, "mirrors": list,
+               "allow": list, "deny": list, "min": int, "max": int, "minutes": int, "times": int}
 SELECTS = ("unit", "widget", "golden", "all")
 REQUIRES = ("docker", "node_modules")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*")
@@ -75,6 +76,7 @@ class KindConf:
     fail_on: str = "error"
     options: dict = field(default_factory=dict)
     rerun: bool = False
+    wrap: list = field(default_factory=list)      # buyruq oldiga qo'yiladigan himoya (konfiguratsiyadan olinmaydi)
     kind: str = ""          # tur ID («be.unit:api» kaliti uchun — «be.unit»)
 
     def __post_init__(self):
@@ -265,6 +267,8 @@ def parse(data: dict, source: Path | None = None) -> Config:
                 raise ConfigError(f"{where}: options.{ok_} — noma'lum (bor: {', '.join(OPTION_KEYS)})")
             if OPTION_KEYS[ok_] is list:
                 _str_list(f"{where} options.{ok_}", ov)
+            elif OPTION_KEYS[ok_] is int:
+                _int(f"{where} options.{ok_}", ov)
             elif not isinstance(ov, str) or not ov:
                 raise ConfigError(f"{where}: options.{ok_} — matn")
         rerun = k.get("rerun", False)

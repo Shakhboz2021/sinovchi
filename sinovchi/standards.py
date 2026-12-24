@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .kinds import base
 
-SOURCE_KINDS = ("src.", "sec.", "bin.", "image.", "app.", "web.smoke")
+SOURCE_KINDS = ("src.", "sec.", "bin.", "image.", "app.", "web.smoke", "web.perf", "test.", "db.")
 CWE = re.compile(r"\bCWE[-_ ]?0*(\d{1,4})\b", re.I)
 PARENT = {"CWE-95": "CWE-94", "CWE-78": "CWE-77", "CWE-359": "CWE-200", "CWE-497": "CWE-200", "CWE-306": "CWE-287",
           "CWE-639": "CWE-863"}      # MITRE, view 1000 (ChildOf) — Top 25 dagi umumiyroq band
