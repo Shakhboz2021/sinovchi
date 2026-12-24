@@ -92,6 +92,18 @@ class DepsTest(unittest.TestCase):
     def lock(self, version="1.0.0", **k):
         self.put("package-lock.json", json.dumps({"packages": {"node_modules/a": {"version": version, "resolved": NPM, **k}}}, indent=1))
 
+    def test_no_packages_needs_no_lock(self):
+        """0014: tashqi paketi yo'q loyihaga «qulf fayli yo'q» deyilmaydi; bilib bo'lmasa — aytiladi."""
+        cases = {"pyproject.toml": (['[project]\nname = "a"\ndependencies = []\n'],
+                                    ['[project]\ndependencies = ["x"]\n', '[project]\ndynamic = ["dependencies"]\n', "[tool.poetry.dependencies]\nx = '1'\n", "buzuq ["]),
+                 "package.json": (['{"name": "a"}'], ['{"devDependencies": {"x": "1"}}', "{buzuq", "[]"]),
+                 "Package.swift": (["let package = Package(name: \"A\")"], ["dependencies: [.package(url: \"u\", from: \"1.0.0\")]"])}
+        for name, (free, need) in cases.items():
+            for text, want in [(t, []) for t in free] + [(t, [name]) for t in need]:
+                with self.subTest(name=name, text=text), tempfile.TemporaryDirectory() as d:
+                    (Path(d) / name).write_text(text)
+                    self.assertEqual(deps.collect(Path(d))[2], want)
+
     def test_ac1_ac2_every_format(self):
         self.assertEqual(set(LOCKS) | {"npm-shrinkwrap.json", "pdm.lock", "build.gradle.kts", "requirements.txt"}, set(deps.FILES) | {"requirements.txt"})
         for name, (text, want, private) in LOCKS.items():
@@ -148,7 +160,7 @@ class DepsTest(unittest.TestCase):
         self.assertIn("tekshirilmadi", out["message"])
 
     def test_ac6_no_lock(self):
-        self.put("package.json", "{}")
+        self.put("package.json", '{"dependencies": {"a": "1"}}')
         out, covers = self.run_check()
         self.assertEqual((out["status"], covers, self.sent), ("not_applicable", [], []))
         self.assertIn("package.json", out["message"])

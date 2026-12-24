@@ -281,6 +281,21 @@ def _text(p: Path) -> str:
     return p.read_text(encoding="utf-8-sig", errors="replace") if p.is_file() and p.stat().st_size <= LIMIT else ""
 
 
+def _wants(f: Path, eco: str) -> bool:
+    """Manifestda tashqi paket yozilganmi. Bilib bo'lmasa — ha: qulf fayli yo'qligi aytilaveradi."""
+    try:
+        if eco == "Python":
+            data = tomllib.loads(_text(f))
+            p = data.get("project")
+            return not p or bool(p.get("dependencies") or p.get("optional-dependencies") or p.get("dynamic") or data.get("dependency-groups") or data.get("tool"))
+        if eco == "npm":
+            data = json.loads(_text(f))
+            return any(data.get(k) for k in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"))
+        return eco != "Swift" or ".package(" in _text(f)
+    except (ValueError, AttributeError, OSError):
+        return True
+
+
 def _own(files: list, bag: Bag) -> None:
     """Ichki nomlar belgisi. `.npmrc` dan faqat reyestr manzili olinadi, token o'qib saqlanmaydi."""
     for f in files:
@@ -354,7 +369,8 @@ def collect(root: Path, options: dict | None = None) -> tuple:
         if eco:
             up = [f.parent, *[d for d in f.parents if d.is_relative_to(root)]]
             if not any(d / n in have or (d / n).is_file() for d in up for n in LOCKS_OF.get(eco, ())) \
-                    and not (eco == "Python" and any(x.parent == f.parent and _parser(x.name) is requirements for x in files)):
+                    and not (eco == "Python" and any(x.parent == f.parent and _parser(x.name) is requirements for x in files)) \
+                    and _wants(f, eco):
                 loose.append(r)
     return bag, read, loose, broken
 
