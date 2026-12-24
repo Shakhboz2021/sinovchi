@@ -95,7 +95,7 @@ def _source_roots(cfg) -> list:
 
 
 LOCKS = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "pubspec.lock",
-         "Gemfile.lock", "composer.lock", "gradle.lockfile", "Podfile.lock")
+         "Gemfile.lock", "composer.lock", "gradle.lockfile", "Podfile.lock", "Package.resolved")
 
 
 def facts(r: str, load) -> dict:
@@ -164,6 +164,7 @@ def scan(cfg, maps: dict | None = None) -> dict:
     for rname, root in roots:
         pre = f"{rname}/" if len(roots) > 1 else ""
         p["complete"] &= maps[root]["complete"]
+        graph = atlas.Graph(maps[root]["files"])
         for r, e in maps[root]["files"].items():
             name = r.rsplit("/", 1)[-1]
             ext = Path(name).suffix.lower()
@@ -196,11 +197,13 @@ def scan(cfg, maps: dict | None = None) -> dict:
                 continue
             tags = [d for rx, d in DOMAIN if rx.search(r)]
             domains.update(tags)
-            logic.append({"file": pre + r, "branches": f.get("br", 0), "lines": f["n"], "domains": tags[:3], "stem": _stem(name)})
-    # testi yo'q (nomi bo'yicha) va shartlari ko'p fayllar; biznes sohasidagilar oldinroq
-    risky = [x for x in logic if x["branches"] >= 8 and x["stem"] not in tested]
+            logic.append({"file": pre + r, "branches": f.get("br", 0), "lines": f["n"], "domains": tags[:3], "stem": _stem(name),
+                          "used": any(graph.is_test(q) for q in graph.rev.get(r, ())), "reached": ext not in atlas.LINKED or any(graph.is_test(q) for q in graph.reach([r]))})
+    # shartlari ko'p, lekin nomi mos testi ham, bevosita ishlatadigan testi ham yo'q fayllar; biznes sohasidagilar oldinroq
+    risky = [x for x in logic if x["branches"] >= 8 and x["stem"] not in tested and not x["used"]]
     risky.sort(key=lambda x: (-(x["branches"] * (2 if x["domains"] else 1)), x["file"]))
-    p["untested"] = [{k: v for k, v in x.items() if k != "stem"} for x in risky[:12]]
+    p["untested"] = [{k: v for k, v in x.items() if k not in ("stem", "used")} for x in risky[:12]]
+    p["unreached"] = sum(not x["reached"] for x in risky)
     p["untested_total"] = len(risky)
     p["languages"] = [{"name": n, "lines": c} for n, c in langs.most_common(6)]
     p["frameworks"] = sorted(frames)
@@ -280,7 +283,7 @@ def suggest(cfg, p: dict) -> list:
         lst = "; ".join(f"{x['file']} ({x['branches']} shart)" for x in top)
         tags = list(dict.fromkeys(d for x in top for d in x["domains"]))
         add("write.business", "business", "Testi yo'q biznes logikaga test yozish",
-            f"{p['untested_total']} ta murakkab faylga nomi mos test topilmadi" + (f"; sohalar: {', '.join(tags)}" if tags else "") + f". Eng xavflisi: {top[0]['file']}",
+            f"{p['untested_total']} ta murakkab faylni birorta test bevosita ishlatmaydi" + (f", {p['unreached']} tasiga bilvosita ham yetmaydi" if p["unreached"] else "") + (f"; sohalar: {', '.join(tags)}" if tags else "") + f". Eng xavflisi: {top[0]['file']}",
             "write", need="Testni Dasturchi yoki yordamchi yozadi, keyin Sinovçi yuritadi",
             prompt=head + f"Shu fayllardagi biznes qoidalarni aniqla: {lst}. Har qoida uchun chegara qiymatlari, xato holatlari va oddiy holatga "
                    "unit test yoz, loyihadagi mavjud test uslubida. Qoida kodda noaniq bo'lsa, taxmin qilma — savol sifatida ro'yxatla. Ishlab chiqarish kodini o'zgartirma.")
@@ -346,8 +349,9 @@ def context_md(cfg, p: dict, sugg: list) -> str:
     if p["docs"]:
         L += ["", "## Avval o'qiladigan hujjatlar"] + [f"- {d}" for d in p["docs"][:12]]
     if p["untested"]:
-        L += ["", "## Testi topilmagan murakkab fayllar (nomi bo'yicha)"]
-        L += [f"- {x['file']} — {x['branches']} shart, {x['lines']} qator" + (f" ({', '.join(x['domains'])})" if x["domains"] else "") for x in p["untested"]]
+        L += ["", "## Birorta test bevosita ishlatmaydigan murakkab fayllar"]
+        L += [f"- {x['file']} — {x['branches']} shart, {x['lines']} qator" + (f" ({', '.join(x['domains'])})" if x["domains"] else "") + ("" if x["reached"] else " — hech bir test yetmaydi")
+              for x in p["untested"]]
     L += ["", "## Takliflar"] + [f"- [{s['state']}] {s['title']}: {s['why']}" for s in sugg]
     L += ["", "## Qoidalar", "- `.env` va maxfiy fayllar o'qilmaydi; real shaxsiy ma'lumot testga yozilmaydi.",
           "- Yozuvchi so'rovlar faqat dev/test stendda.", ""]

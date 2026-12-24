@@ -162,9 +162,37 @@ def _langs(k: KindConf) -> set:
         return atlas.DART
     if k.parser == "pytest" and any(Path(c).name == "pytest" for c in k.cmd):
         return atlas.PY
+    if k.parser == "unittest" and _discover(k.cmd):
+        return atlas.PY
     if k.parser == "jest-json" and {"jest", "vitest"} & {Path(c).name for c in k.cmd}:
         return atlas.JS
     return set()
+
+
+def _discover(cmd: list) -> tuple | None:
+    """`python -m unittest discover [-s papka] [-v …]` → (buyruq boshi, papka, bayroqlar). Boshqa sozlama bo'lsa — None."""
+    if cmd[1:4] != ["-m", "unittest", "discover"]:
+        return None
+    start, flags, rest = ".", [], list(cmd[4:])
+    while rest:
+        x = rest.pop(0)
+        if x in ("-s", "--start-directory") and rest:
+            start = rest.pop(0)
+        elif x in ("-v", "-q", "-f", "-b", "--verbose", "--quiet", "--failfast", "--buffer"):
+            flags.append(x)
+        else:
+            return None
+    return cmd[:3], Path(start).as_posix(), flags
+
+
+def _modules(repo: Path, start: str) -> dict:
+    """{fayl: modul} — `discover` topadigan test fayllari (ichki papka faqat paket bo'lsa)."""
+    top, out = repo / start, {}
+    for f in sorted(top.rglob("test*.py")):
+        up = f.relative_to(top).parts[:-1]
+        if all((top.joinpath(*up[:i + 1]) / "__init__.py").is_file() for i in range(len(up))):
+            out[f.relative_to(repo).as_posix()] = ".".join([*up, f.stem])
+    return out
 
 
 def _runnable(r: str, langs: set) -> bool:
@@ -200,6 +228,8 @@ def narrow(cfg: Config, k: KindConf, maps: dict) -> tuple:
     own = sorted(r[len(pre):] for r in new if r.startswith(pre) and _runnable(r, langs))
     if k.parser == "flutter":
         own = flutter.select_files(path, k.options.get("select", flutter.DEFAULT_SELECT.get(k.kind, "all")), k.options.get("test_dir", "test"))
+    elif k.parser == "unittest":
+        own = list(_modules(path, _discover(k.cmd)[1]))
     failed = set(last["failed"])
     if not failed <= set(own):
         return None, "oldin yiqilgan testning fayli aniqlanmadi"
@@ -212,8 +242,11 @@ def narrow(cfg: Config, k: KindConf, maps: dict) -> tuple:
 
 def _full_record(k: KindConf, s: results.Suite, repo: Path) -> dict:
     out = set()
+    mods = _modules(repo, _discover(k.cmd)[1]) if k.parser == "unittest" else {}
     for c in s.cases:
-        if c.status in ("failed", "error", "flaky"):
+        if c.status in ("failed", "error", "flaky") and mods:
+            out.add(next((f for f, m in mods.items() if c.classname == m or c.classname.startswith(m + ".")), c.classname or c.name))
+        elif c.status in ("failed", "error", "flaky"):
             f = Path(c.classname.split("::")[0])
             out.add(f.relative_to(repo).as_posix() if f.is_absolute() and f.is_relative_to(repo) else f.as_posix())
     return {"sig": _sig(k), "failed": sorted(out)}
@@ -369,6 +402,11 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None)
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
     files = list(only) if only is not None else None
+    if files and k.parser == "unittest":                 # discover ro'yxat olmaydi: modullar nomi bilan, papkasi import yo'lida
+        head, start, flags = _discover(k.cmd)
+        mods, old = _modules(repo.path, start), k.env.get("PYTHONPATH", os.environ.get("PYTHONPATH", ""))
+        k = replace(k, cmd=[*head, *flags, *(mods[f] for f in files)], env={**k.env, "PYTHONPATH": os.pathsep.join(filter(None, [str(repo.path / start), old]))})
+        files = None
     if k.parser == "flutter":
         test_dir = k.options.get("test_dir", "test")
         select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.kind, "all"))

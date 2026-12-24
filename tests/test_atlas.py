@@ -84,11 +84,23 @@ class LinksTest(unittest.TestCase):
         self.assertEqual(atlas.pick(m(base), m(base), ["a.py", "README.md"], atlas.PY), (["test_a.py"], ""))
         for bad in ("conftest.py", "data.json", "pyproject.toml", "native.c", "x.js"):
             self.assertIsNone(atlas.pick(m(base), m(base), [bad], atlas.PY)[0], bad)
-        dyn = m({**base, "p.py": "import importlib\nimportlib.import_module(n)\n"})
-        self.assertIsNone(atlas.pick(dyn, dyn, ["a.py"], atlas.PY)[0])
+
+    def test_unclear_import_depends_on_everything(self):
+        """Dinamik import qiladigan faylga yetadigan test hech qachon tushib qolmaydi; yetmaydigani tanlanmaydi."""
+        d = m({"a.py": "", "p.py": "import importlib\nimportlib.import_module(n)\n", "test_a.py": "import a\n", "test_p.py": "import p\n", "test_z.py": ""})
+        self.assertEqual(atlas.pick(d, d, ["a.py"], atlas.PY)[0], ["test_a.py", "test_p.py"])
         for src in ("import x from 'mystery/y'\n", "require(name)\n", "import(`./${n}`)\n"):
-            js = m({"package.json": "{}", "a.js": src, "a.test.js": "import './a'\n"})
-            self.assertIsNone(atlas.pick(js, js, ["a.js"], atlas.JS)[0], src)
+            js = m({"package.json": "{}", "a.js": "", "p.js": src, "p.test.js": "import './p'\n", "z.test.js": ""})
+            self.assertEqual(atlas.pick(js, js, ["a.js"], atlas.JS)[0], ["p.test.js"], src)
+
+    def test_files_loaded_by_the_test_tool(self):
+        """conftest.py ishlatadigan modul o'zgarsa — uning ostidagi hamma test."""
+        d = m({"db.py": "", "tests/conftest.py": "import db\n", "tests/test_a.py": "", "tests/x/test_b.py": "", "other/test_c.py": ""})
+        self.assertEqual(atlas.pick(d, d, ["db.py"], atlas.PY)[0], ["tests/conftest.py", "tests/test_a.py", "tests/x/test_b.py"])
+        d = m({"lib/f.dart": "", "test/flutter_test_config.dart": "import '../lib/f.dart';\n", "test/a_test.dart": ""})
+        self.assertIn("test/a_test.dart", atlas.pick(d, d, ["lib/f.dart"], atlas.DART)[0])
+        d = m({"package.json": "{}", "src/api.ts": "", "src/setupTests.ts": "import './api'\n", "src/a.test.ts": ""})
+        self.assertIn("src/a.test.ts", atlas.pick(d, d, ["src/api.ts"], atlas.JS)[0])
 
 
 class FolderTest(TmpHome):
@@ -328,6 +340,47 @@ sys.exit(1 if set(bad) & set(fs) else 0)
         self.assertIn("test_c.py", t)
         self.assertEqual([x.stem for x in remember._bases("shop").iterdir()], [data["run_id"]])
         self.assertEqual(results.check(data), [])
+
+
+class ChangedUnittestTest(TmpHome):
+    """`python -m unittest discover` — haqiqiy vosita bilan."""
+
+    def test_ac3(self):
+        r = git_repo(self.tmp / "shop").resolve()
+        (r / "tests" / "sub").mkdir(parents=True)
+        (r / "tests" / "sub" / "__init__.py").write_text("")
+        t = "import unittest\nimport {0}\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertTrue({0}.V)\n"
+        for n, x in (("a.py", "V = 1\n"), ("b.py", "V = 1\n"), ("tests/helper.py", "import a\nV = a.V\n"), ("tests/test_a.py", t.format("helper")),
+                     ("tests/test_b.py", t.format("b")), ("tests/sub/test_s.py", t.format("a"))):
+            (r / n).write_text(x)
+        f = paths.project_config("shop")
+        f.parent.mkdir(parents=True)
+
+        def write(*more):
+            f.write_text(config.dumps({"project": {"name": "shop"}, "repos": {"shop": {"path": str(r), "stack": "python"}}, "kinds": {"be.unit": {
+                "repo": "shop", "cmd": [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v", *more], "parser": "unittest",
+                "env": {"PYTHONDONTWRITEBYTECODE": "1"}}}}))
+
+        def go(changed=True):
+            s = next(s for s in runner.run(config.load(f), changed=changed)[2]["suites"] if s["kind"] == "be.unit")
+            return {c["classname"]: c["status"] for c in s["cases"]}, s["message"]
+        write()
+        self.assertEqual(go()[0], dict.fromkeys(("test_a.T", "test_b.T", "sub.test_s.T"), "passed"))
+        (r / "a.py").write_text("V = 0\n")
+        got, msg = go()
+        self.assertEqual(got, dict.fromkeys(("test_a.T", "sub.test_s.T"), "failed"))
+        self.assertTrue(msg.startswith("qisman: 2/3"), msg)
+        go(changed=False)
+        (r / "a.py").write_text("V = 1\n")
+        (r / "b.py").write_text("V = 2\n")
+        self.assertEqual(len(go()[0]), 3)
+        go(changed=False)
+        (r / "b.py").write_text("V = 3\n")
+        self.assertEqual(set(go()[0]), {"test_b.T"})
+        write("-p", "test_*.py")                         # nostandart qidiruv — to'liq
+        go(changed=False)
+        (r / "b.py").write_text("V = 4\n")
+        self.assertEqual(len(go()[0]), 3)
 
 
 if __name__ == "__main__":

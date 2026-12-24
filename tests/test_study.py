@@ -53,9 +53,22 @@ class StudyTest(TmpHome):
         self.assertEqual(p["frameworks"], ["FastAPI", "PostgreSQL"])
         self.assertEqual((p["endpoints"], p["tests"]), (2, 1))
         self.assertEqual([x["file"] for x in p["untested"]], ["payment_rules.py"])     # discount'ning testi bor
+        self.assertEqual((p["unreached"], p["untested"][0]["reached"]), (1, False))
         self.assertIn("payment_rules.py", ctx)
         self.assertFalse(marker.exists())
         self.assertEqual(runner.list_runs("p"), [])
+
+    def test_untested_follows_imports(self):
+        """0014: nomi mos bo'lmasa ham test bevosita ishlatadigan fayl «testsiz» emas; bilvosita yetgani alohida belgilanadi."""
+        r, _ = self.project()
+        rules = "\n".join(f"    if x == {i}:\n        return {i}" for i in range(10))
+        (r / "direct.py").write_text(f"import deep\ndef a(x):\n{rules}\n")
+        (r / "deep.py").write_text(f"def b(x):\n{rules}\n")
+        (r / "tests" / "test_flow.py").write_text("import direct\n")
+        data, ctx = self.study(r)
+        self.assertEqual({x["file"]: x["reached"] for x in data["profile"]["untested"]}, {"deep.py": True, "payment_rules.py": False})
+        self.assertEqual(data["profile"]["unreached"], 1)
+        self.assertRegex(ctx, r"payment_rules\.py .*hech bir test yetmaydi")
 
     def test_ac3_ac5_suggestions(self):
         r, _ = self.project()

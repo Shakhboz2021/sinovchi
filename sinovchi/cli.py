@@ -747,7 +747,7 @@ def build_parser():
     sp.set_defaults(fn=cmd_check)
 
     sp = with_cfg(sub.add_parser("run", help="testlarni yuritish"))
-    sp.add_argument("--changed", action="store_true", help="faqat o'zgarish ta'sir qilgan testlar (flutter, pytest, jest, vitest; bilib bo'lmasa — to'liq)")
+    sp.add_argument("--changed", action="store_true", help="faqat o'zgarish ta'sir qilgan testlar (flutter, pytest, unittest, jest, vitest; bilib bo'lmasa — to'liq)")
     sp.add_argument("-k", "--kind", action="append", help="faqat shu tur (bir necha marta); «=be.unit» — aynan shu yozuv, «be.unit:nom» larsiz")
     sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")

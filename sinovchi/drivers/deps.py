@@ -253,15 +253,24 @@ def pom(text: str, bag: Bag) -> None:
         _maven(bag, g, a, props.get(m[1], "") if m else v, f"<artifactId>{a}<")
 
 
+def swift_resolved(text: str, bag: Bag) -> None:
+    data = json.loads(text)
+    for p in data.get("pins") or (data.get("object") or {}).get("pins") or []:
+        url, state = str(p.get("location") or p.get("repositoryURL") or ""), p.get("state") or {}
+        name = re.sub(r"^(?:https?://|ssh://)?(?:[^@/]+@)?", "", url).replace(":", "/", 1).removesuffix("/").removesuffix(".git")
+        public = p.get("kind", "remoteSourceControl") == "remoteSourceControl" and url.startswith("https://") and bag.host(url, {"github.com"})
+        bag.add(public, "SwiftURL", name, state.get("version"), needle=url)
+
+
 FILES = {"package-lock.json": package_lock, "npm-shrinkwrap.json": package_lock, "yarn.lock": yarn_lock, "pnpm-lock.yaml": pnpm_lock,
          "pubspec.lock": pubspec_lock, "poetry.lock": poetry_lock, "pdm.lock": poetry_lock, "uv.lock": uv_lock, "Pipfile.lock": pipfile_lock,
          "Cargo.lock": cargo_lock, "go.mod": go_mod, "composer.lock": composer_lock, "Gemfile.lock": gemfile_lock,
-         "packages.lock.json": nuget_lock, "gradle.lockfile": gradle_lock, "libs.versions.toml": version_catalog, "pom.xml": pom,
+         "packages.lock.json": nuget_lock, "gradle.lockfile": gradle_lock, "Package.resolved": swift_resolved, "libs.versions.toml": version_catalog, "pom.xml": pom,
          "build.gradle": gradle_build, "build.gradle.kts": gradle_build}
 FULL = {k for k in FILES if k not in ("libs.versions.toml", "pom.xml", "build.gradle", "build.gradle.kts")}   # bilvosita paketlar ham bor
 LOCKS_OF = {"npm": ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"), "pub": ("pubspec.lock",),
             "Python": ("poetry.lock", "pdm.lock", "uv.lock", "Pipfile.lock"), "Cargo": ("Cargo.lock",), "Composer": ("composer.lock",),
-            "Ruby": ("Gemfile.lock",), "Gradle": ("gradle.lockfile",)}
+            "Ruby": ("Gemfile.lock",), "Gradle": ("gradle.lockfile",), "Swift": ("Package.resolved",)}
 
 
 def _parser(name: str):

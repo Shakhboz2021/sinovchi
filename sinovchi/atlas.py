@@ -273,7 +273,8 @@ def module(r: str) -> str:
 class Graph:
     """Kim kimga bog'liq. `new` — hozirgi fayllar, `old` — oldingi (o'chirilgan va o'zgargan fayllarning eski importlari ham hisobda)."""
 
-    def __init__(self, new: dict, old: dict | None = None):
+    def __init__(self, new: dict, old: dict | None = None, strict: bool = False):
+        """strict — testni tushirib qoldirmaslik uchun: qaysi faylni yuklashi noma'lum kod o'z tilidagi hamma faylga bog'liq hisoblanadi."""
         self.files = {**(old or {}), **new}
         self.rev, self.unclear = defaultdict(set), defaultdict(list)
         self.tails, self.pubs, self.deps, self.own, self.packs = defaultdict(set), {}, set(), set(), defaultdict(set)
@@ -314,6 +315,24 @@ class Graph:
             for r, e in src.items():
                 if src is new or new.get(r) is not e:
                     self._link(r, (e.get("f") or {}).get("l") or {})
+
+        self._shared()
+        if strict:
+            for r in self.unclear:
+                lang = next(x for x in (DART, PY, JS, JVM, SWIFT) if PurePosixPath(r).suffix in x)
+                for q in self.files:
+                    if PurePosixPath(q).suffix in lang:
+                        self._edge(r, q)
+
+    def _shared(self) -> None:
+        """Testlar import qilmasa ham, test vositasi o'zi yuklaydigan fayllar: conftest.py, flutter_test_config.dart, jest/vitest sozlamasi."""
+        for s in [r for r in self.files if SHARED.search(r)]:
+            p = PurePosixPath(s)
+            lang = PY if p.suffix in PY else DART if p.suffix in DART else JS
+            top = "" if lang is JS or str(p.parent) == "." else f"{p.parent}/"
+            for r in self.files:
+                if r.startswith(top) and PurePosixPath(r).suffix in lang and self.is_test(r):
+                    self._edge(r, s)
 
     def _link(self, r: str, l: dict) -> None:
         p = PurePosixPath(r)
@@ -434,10 +453,7 @@ def pick(new: dict, old: dict, changed: list, langs: set) -> tuple:
             continue
         if PurePosixPath(r).suffix not in langs or SHARED.search(r):
             return None, f"{r} o'zgargan, uning ta'siri importlardan bilinmaydi"
-    g = Graph(new, old)
-    for r, why in sorted(g.unclear.items()):
-        if PurePosixPath(r).suffix in langs:
-            return None, f"{r}: {why[0]}"
+    g = Graph(new, old, strict=True)
     return sorted(r for r in g.reach([r for r in changed if not DOC.search(r)]) if r in new and g.is_test(r)), ""
 
 

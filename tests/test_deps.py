@@ -38,6 +38,12 @@ LOCKS = {
     "Gemfile.lock": ("GIT\n  remote: https://x.invalid/q\n  specs:\n    q (1.0)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n    a (1.0)\n      b (>= 1)\n    n (2.0-x86_64-linux)\n\nPLATFORMS\n  ruby\n",
                      [("RubyGems", "a", "1.0"), ("RubyGems", "n", "2.0")], 1),
     "packages.lock.json": (json.dumps({"dependencies": {"net8.0": {"A": {"type": "Direct", "resolved": "1.0.0"}, "P": {"type": "Project"}}}}), [("NuGet", "A", "1.0.0")], 0),
+    "Package.resolved": (json.dumps({"version": 3, "pins": [
+        {"identity": "a", "kind": "remoteSourceControl", "location": "https://github.com/x/a.git", "state": {"revision": "f", "version": "1.2.0"}},
+        {"identity": "b", "kind": "remoteSourceControl", "location": "https://github.com/x/b", "state": {"branch": "main", "revision": "f"}},
+        {"identity": "q", "kind": "remoteSourceControl", "location": "http://git.invalid/ichki/q.git", "state": {"version": "1.0.0"}},
+        {"identity": "s", "kind": "remoteSourceControl", "location": "git" + "@github.com:x/s.git", "state": {"version": "1.0.0"}},
+        {"identity": "l", "kind": "localSourceControl", "location": "/uy/l", "state": {"version": "1.0.0"}}]}), [("SwiftURL", "github.com/x/a", "1.2.0")], 3),
     "gradle.lockfile": ("# izoh\norg.a:b:1.0=runtimeClasspath\nempty=\n", [("Maven", "org.a:b", "1.0")], 0),
     "libs.versions.toml": ('[versions]\nk = "2.0"\n[libraries]\nx = { module = "org.a:x", version.ref = "k" }\ny = "org.a:y:1.0"\nz = { group = "org.a", name = "z" }\n',
                            [("Maven", "org.a:x", "2.0"), ("Maven", "org.a:y", "1.0")], 0),

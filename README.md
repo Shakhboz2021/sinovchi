@@ -54,7 +54,7 @@ murakkab fayllar) va nimani test qilishni taklif qiladi — funksional, biznes l
 Har taklifning sababi va holati bor: hozir yuradi, nimadir kerak yoki test yozish kerak. Tanlangani: `sinovchi run -p <loyiha> -k <tur>`.
 
 Natija `~/.local/share/sinovchi/profiles/<loyiha>/` da: `profile.json` va dasturchi yoki yordamchiga beriladigan `context.md`. Sinovçi ularni
-hech qayerga yubormaydi. Loyihada test yo'qligi fayl nomi bo'yicha taxmin qilinadi.
+hech qayerga yubormaydi. Fayl «testsiz» deyilishi uchun nomi mos test ham, uni bevosita ishlatadigan test ham topilmasligi kerak.
 
 - `sec.sast` — xavfli kod naqshlari (TLS, SQL, buyruq, XSS, kripto …); oqim tahlili emas, topilmani odam ko'radi.
 - `sec.dast` — web stendga faqat GET: ochiq `.git`/`.env`/actuator, CORS, cookie bayroqlari. Faqat `allowed_hosts`, sukut bo'yicha o'chiq.
@@ -150,7 +150,7 @@ sinovchi map -p <loyiha> --export nom         # nom.sinovchi: boshqaga berish uc
 sinovchi run -p <loyiha> --changed            # faqat ta'sirlangan testlar
 ```
 
-`run --changed` flutter, pytest, jest va vitest'da ishlaydi. Asos — shu turning oxirgi to'liq yugurishi; o'sha paytda yiqilgan testlar ham yuradi.
+`run --changed` flutter, pytest, unittest, jest va vitest'da ishlaydi. Dinamik import qiladigan fayl hamma kodga bog'liq deb olinadi. Asos — shu turning oxirgi to'liq yugurishi; o'sha paytda yiqilgan testlar ham yuradi.
 Sozlama, manifest, resurs o'zgargan yoki bog'lanish noaniq bo'lsa — to'liq yuradi va sababini aytadi. Reliz oldidan to'liq yuriting.
 
 Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi; fayllar o'zgargan bo'lsa, yangi aniqlangan turlar qo'shiladi.
