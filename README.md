@@ -88,7 +88,7 @@ sinovchi tools link gapiring --model <gapiring-v2 papkasi> --python <venv>/bin/p
 Gapiring ulanmagan bo'lsa, video subtitrli va ovozsiz chiqadi.
 
 ## Regressiya
-Har yugurish bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda oldingi yugurish bilan.
+Har yugurish bazaga solishtiriladi: qadalgan baza bo'lsa — u bilan, aks holda turlari mos keladigan eng yangi oldingi yugurish bilan.
 Natijada yangi yiqilgan, tuzalgan, hali yiqilgan va beqaror testlar ajratiladi.
 ```bash
 bin/sinovchi diff -p demo                 # oxirgi ikki yugurish

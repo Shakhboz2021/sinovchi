@@ -93,6 +93,16 @@ class RegressionTest(D):
         self.assertEqual(r2["regression"]["removed_tests"], 0)
         self.assertEqual(r2["regression"]["compared_suites"], 1)
 
+    def test_single_kind_run_does_not_hide_the_full_one(self):
+        kinds = {"be.unit": self.unit("--passed", "2"), "be.static": {"repo": "be", "cmd": [PY, FAKE]}}
+        full = runner.run(self.cfg(kinds))[2]["run_id"]
+        only = runner.run(self.cfg(kinds), kinds=["be.static"])[2]["run_id"]
+        kinds["be.unit"] = self.unit("--passed", "1", "--failed", "1")
+        r = runner.run(self.cfg(kinds))[2]["regression"]
+        self.assertEqual((r["baseline"], len(r["new_failures"])), (full, 1))
+        r = runner.run(self.cfg(kinds), kinds=["be.static"])[2]["regression"]
+        self.assertGreater(r["baseline"], only)                                    # hammasi mos — eng yangisi
+
     def test_static_line_numbers_ignored(self):
         def data(line, st="failed"):
             return {"suites": [{"kind": "be.static", "repo": "be", "cases": [

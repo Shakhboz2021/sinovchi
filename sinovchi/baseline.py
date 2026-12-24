@@ -35,8 +35,9 @@ def unpin(project: str) -> None:
         pass
 
 
-def choose(project: str, current: str, explicit: str | None = None):
-    """(run_id | None, qadalganmi)."""
+def choose(project: str, current: str, explicit: str | None = None, pairs: set | None = None):
+    """(run_id | None, qadalganmi). `pairs` berilsa — turlari ko'proq mos kelgan eng yangi yugurish: orada faqat bitta tur
+    yuritilgan bo'lsa ham to'liq tekshiruv oldingi to'liq tekshiruv bilan solishtiriladi."""
     if explicit:
         return explicit, False
     p = pinned(project)
@@ -47,7 +48,17 @@ def choose(project: str, current: str, explicit: str | None = None):
         return None, False
     prev = sorted(d.name for d in base.iterdir()
                   if d.is_dir() and d.name < current and (d / "results.json").is_file() and not (d / PARTIAL).exists())
-    return (prev[-1], False) if prev else (None, False)
+    best, most = prev[-1] if prev else None, 0
+    for rid in reversed(prev) if pairs else ():
+        try:
+            n = len(pairs & _pairs(results.read(base / rid / "results.json")))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if n > most:
+            best, most = rid, n
+        if n == len(pairs):
+            break
+    return best, False
 
 
 def _cases(data: dict) -> dict:
@@ -110,7 +121,7 @@ def compare(cur: dict, base: dict) -> dict:
 
 def regression(project: str, cur: dict, explicit: str | None = None) -> tuple:
     """(regression dict, Suite)."""
-    rid, is_pinned = choose(project, cur["run_id"], explicit)
+    rid, is_pinned = choose(project, cur["run_id"], explicit, _pairs(cur))
     suite = results.Suite(kind="regression", repo="_all", cmd="(ichki: regression)")
     info = {"baseline": rid, "pinned": is_pinned}
     if rid is None:
