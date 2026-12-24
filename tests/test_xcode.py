@@ -151,6 +151,29 @@ class LogTest(unittest.TestCase):
         self.assertIn("MiniTests/T.swift:6: XCTAssertEqual failed", got["testBad"].message)
         self.assertIn("T.swift:10: Expectation failed", got["nomli test"].message)
 
+    def test_every_swift_test_is_counted(self):
+        """Haqiqiy loyihada 149 testdan 143 tasi o'qilgan edi."""
+        log = ('✔ Test "bo\'sh (getKey → "")" passed after 0.039 seconds.\n'
+               "\u200b✔ Test map(outcome:expected:) with 3 test cases passed after 0.004 seconds.\n"
+               "✘ Test render() recorded an issue at A.swift:4:1: Expectation failed: 1 == 2\n"
+               "✘ Test render() failed after 0.1 seconds with 1 issue.\n"
+               "✔ Test render() passed after 0.1 seconds.\n"
+               '✘ Test "a "b" c" recorded an issue with 1 argument x → 5 at B.swift:9:1: Expectation failed: x\n'
+               '✘ Test "a "b" c" failed after 0.1 seconds with 1 issue.\n'
+               "✘ Test run with {} tests in 2 suites failed after 1.0 seconds with 2 issues.\n")
+        got = {c.name: c for c in xcode.parse_log(log.format(5), Path("/r"))}
+        self.assertEqual({n: c.status for n, c in got.items()}, {'bo\'sh (getKey → "")': "passed", "map(outcome:expected:)": "passed",
+                                                               "render()": "failed", "render() (2)": "passed", 'a "b" c': "failed"})
+        self.assertIn("A.swift:4", got["render()"].message)
+        self.assertIn("B.swift:9", got['a "b" c'].message)
+        lost = xcode.parse_log(log.format(7), Path("/r"))[-1]
+        self.assertEqual((lost.classname, lost.name), (xcode.ENV, "Xcode 7 ta test yurdi deydi, logdan 5 tasi o'qildi"))
+        late = xcode.parse_log("✔ Test r() passed after 0.1 seconds.\n✘ Test r() recorded an issue at A.swift:4:1: xato\n✘ Test r() failed after 0.1 seconds.\n", Path("/r"))
+        self.assertEqual([(c.name, c.status, c.message) for c in late], [("r()", "passed", ""), ("r() (2)", "failed", "A.swift:4: xato")])
+
+        two = "✘ Test r() recorded an issue at {0}.swift:4:1: xato\n✘ Test r() failed after 0.1 seconds.\n"
+        self.assertEqual([c.message for c in xcode.parse_log(two.format("A") + two.format("B"), Path("/r"))], ["A.swift:4: xato", "B.swift:4: xato"])
+
     def test_crash_and_broken_build(self):
         got = xcode.parse_log("Test Case '-[A.B testX]' started.\nRestarting after unexpected exit\n", Path("/r"))
         self.assertEqual([(c.name, c.status) for c in got], [("testX", "error")])

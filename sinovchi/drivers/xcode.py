@@ -104,20 +104,26 @@ _CASE2 = re.compile(r"^\s*Test case '(?P<cls>[\w.]+)[./](?P<name>[\w ]+)(?:\(\))
 _FAIL = re.compile(r"^(?P<file>/[^:]+):(?P<line>\d+): error: -\[(?P<cls>[\w.]+) (?P<name>\w+)\] : (?P<msg>.*)$")
 _START = re.compile(r"^\s*Test Case '-\[([\w.]+) (\w+)\]' started")
 # Swift Testing: «✔ Test "nom" passed after 0.001 seconds.» — belgi shriftga qarab har xil
-_SWT = re.compile(r"^\W*Test (?P<name>\"[^\"]+\"|[\w.]+\([^)]*\)) (?P<st>passed|failed|skipped)(?: after (?P<sec>[\d.]+) seconds)?")
-_SWT_ISSUE = re.compile(r"^\W*Test (?P<name>\"[^\"]+\"|[\w.]+\([^)]*\)) recorded an issue(?: with .*?)? at (?P<at>[^:]+:\d+):\d+: (?P<msg>.*)$")
+_SWT = re.compile(r"^\W*Test (?P<name>\".+\"|[\w.]+\([^)]*\))(?: with \d+ test cases?)? (?P<st>passed|failed|skipped)(?: after (?P<sec>[\d.]+) seconds)?")
+_SWT_ISSUE = re.compile(r"^\W*Test (?P<name>\".+?\"|[\w.]+\([^)]*\)) recorded an issue(?: with .*?)? at (?P<at>[^:]+:\d+):\d+: (?P<msg>.*)$")
+
+_SWT_RUN = re.compile(r"^\W*Test run with (\d+) tests?\b.* (?:passed|failed) after")
 
 
 def parse_log(text: str, repo: Path) -> list:
-    cases, msgs, order, open_ = {}, {}, [], None
+    cases, msgs, order, open_, told, seen = {}, {}, [], None, 0, 0
     for line in text.splitlines():
         m = _FAIL.match(line)
         if m:
             msgs.setdefault((m["cls"], m["name"]), []).append(f"{rel_path(m['file'], repo)}:{m['line']}: {m['msg']}")
             continue
+        m = _SWT_RUN.match(line)
+        if m:
+            told += int(m[1])
+            continue
         m = _SWT_ISSUE.match(line)
         if m:
-            msgs.setdefault(("", m["name"].strip('"')), []).append(f"{m['at']}: {m['msg']}")
+            msgs.setdefault(("", _plain(m["name"])), []).append(f"{m['at']}: {m['msg']}")
             continue
         m = _START.match(line)
         if m:
@@ -125,19 +131,29 @@ def parse_log(text: str, repo: Path) -> list:
             continue
         m = _CASE.match(line) or _CASE2.match(line) or _SWT.match(line)
         if m:
-            key = (m.groupdict().get("cls") or "", m["name"].strip('"'))
+            key = (m.groupdict().get("cls") or "", _plain(m["name"]))
+            why = msgs.pop(key, [])                      # sababi natija qatoridan oldin yoziladi
+            if not key[0]:                               # logda to'plam nomi yo'q: bir xil nomli testlar bir-birini yopmasin
+                seen += 1
+                name, n = key[1], 2
+                while key in cases:
+                    key, n = ("", f"{name} ({n})"), n + 1
             if key == open_:
                 open_ = None
             if key not in cases:
                 order.append(key)
-            cases[key] = Case(name=key[1], classname=key[0], status=m["st"], duration=float(m["sec"] or 0))
-    for key, c in cases.items():
-        if c.status == "failed":
-            c.message = redact("\n".join(msgs.get(key, [])))[:MSG_LIMIT]
+            cases[key] = Case(name=key[1], classname=key[0], status=m["st"], duration=float(m["sec"] or 0),
+                              message=redact("\n".join(why))[:MSG_LIMIT] if m["st"] == "failed" else "")
     out = [cases[k] for k in order]
     if open_ and open_ not in cases:                     # ilova test o'rtasida yiqilgan
         out.append(Case(name=open_[1], classname=open_[0], status="error", message="test tugamadi: ilova yiqilgan yoki to'xtatilgan"))
+    if told > seen > 0:
+        out.append(Case(name=f"Xcode {told} ta test yurdi deydi, logdan {seen} tasi o'qildi", classname=ENV, status="error"))
     return out or _build(text, repo)
+
+
+def _plain(name: str) -> str:
+    return name[1:-1] if name.startswith('"') else name
 
 
 ENV = "muhit"                        # classname: kod emas, kompyuter sozlamasi — run.py uni testlarga qo'shmaydi
