@@ -35,6 +35,7 @@ SWIFT = {".swift"}
 LINKED = DART | PY | JS | JVM | SWIFT
 # bir faylga emas, hamma testga ta'sir qiladigan kod
 SHARED = re.compile(r"(^|/)(?:conftest\.py|setup\.py|flutter_test_config\.dart|[^/]*\.config\.[cm]?[jt]s|[^/]*(?:setup|globals?)[^/]*\.[cm]?[jt]sx?)$", re.I)
+RUNNABLE = re.compile(r"(^|/)test_[^/]*\.py$|_test\.(?:py|dart)$|\.(?:test|spec)\.\w+$")
 NODE_CORE = set("assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https "
                 "inspector module net os path perf_hooks process punycode querystring readline repl stream string_decoder test timers tls tty url util "
                 "v8 vm wasi worker_threads zlib".split())
@@ -321,7 +322,7 @@ class Graph:
             for r in self.unclear:
                 lang = next(x for x in (DART, PY, JS, JVM, SWIFT) if PurePosixPath(r).suffix in x)
                 for q in self.files:
-                    if PurePosixPath(q).suffix in lang:
+                    if PurePosixPath(q).suffix in lang and not RUNNABLE.search(q):      # test faylini hech kim yuklamaydi, yordamchisini — mumkin
                         self._edge(r, q)
 
     def _shared(self) -> None:

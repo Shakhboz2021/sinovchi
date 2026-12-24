@@ -89,6 +89,7 @@ class LinksTest(unittest.TestCase):
         """Dinamik import qiladigan faylga yetadigan test hech qachon tushib qolmaydi; yetmaydigani tanlanmaydi."""
         d = m({"a.py": "", "p.py": "import importlib\nimportlib.import_module(n)\n", "test_a.py": "import a\n", "test_p.py": "import p\n", "test_z.py": ""})
         self.assertEqual(atlas.pick(d, d, ["a.py"], atlas.PY)[0], ["test_a.py", "test_p.py"])
+        self.assertEqual(atlas.pick(d, d, ["test_z.py"], atlas.PY)[0], ["test_z.py"])      # bitta test o'zgarsa — faqat o'zi
         for src in ("import x from 'mystery/y'\n", "require(name)\n", "import(`./${n}`)\n"):
             js = m({"package.json": "{}", "a.js": "", "p.js": src, "p.test.js": "import './p'\n", "z.test.js": ""})
             self.assertEqual(atlas.pick(js, js, ["a.js"], atlas.JS)[0], ["p.test.js"], src)
