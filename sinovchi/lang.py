@@ -201,6 +201,9 @@ TOPICS = {
     "flaky": (("Test goh o'tadi, goh yiqiladi", "Vaqt, tartib yoki tarmoqqa bog'liqligini toping va olib tashlang."),
               ("Тест то проходит, то падает", "Найдите зависимость от времени, порядка или сети и уберите её."),
               ("A test passes sometimes and fails sometimes", "Find what depends on time, order or the network, and remove it.")),
+    "build": (("Kod yig'ilmadi, shu to'plamning testlari yurmadi", "Ko'rsatilgan qatorni tuzating va qayta tekshiring: ortida yiqilgan testlar yashiringan bo'lishi mumkin."),
+              ("Код не собрался, тесты этого набора не запускались", "Исправьте указанную строку и проверьте снова: за ней могут скрываться упавшие тесты."),
+              ("The code did not build, so this test set did not run", "Fix the line shown and check again: failing tests may be hidden behind it.")),
     "test": (("Test yiqildi", "Testni alohida yuriting va kodda sababini toping, testni o'chirmang."),
              ("Тест не прошёл", "Запустите тест отдельно и найдите причину в коде, не удаляйте тест."),
              ("A test failed", "Run the test on its own and find the cause in the code. Do not delete the test.")),
@@ -218,7 +221,7 @@ KIND_TOPIC = {"sec.infra": "infra", "src.license": "license", "web.perf": "speed
               "src.secrets": "secret", "src.formats": "format", "src.inventory": "files", "sec.sast": "webconf", "sec.deps": "deps", "sec.dast": "webconf",
               "bin.audit": "binary", "image.audit": "image", "app.audit": "app", "web.smoke": "page", "be.api": "api", "be.security": "authz"}
 # xabari vositadan keladigan toifalar: matn asl holida ko'rsatiladi
-RAW = {"infra", "license", "speed", "migration", "weaktest", "flaky", "static", "test", "api", "authz", "a11y", "deps", "rfc"}
+RAW = {"infra", "license", "speed", "migration", "weaktest", "flaky", "static", "build", "test", "api", "authz", "a11y", "deps", "rfc"}
 
 
 def tr(key: str, lang: str, **kw) -> str:
@@ -261,6 +264,8 @@ def topic(kind: str, name: str) -> str:
     rule, _ = split_name(name)
     if name.startswith("RFC "):
         return "rfc"
+    if name.startswith("yig'ilmadi: "):
+        return "build"
     if kb == "web.smoke" and name.startswith("WCAG"):
         return "a11y"
     if rule in RULE_TOPIC:

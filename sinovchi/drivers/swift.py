@@ -27,7 +27,7 @@ def detect(repo: Path) -> dict:
     scheme = name[1] + ("" if one else "-Package")
     cmd = ["xcodebuild", "test", "-scheme", scheme, "-destination", f"id={SIMULATOR}", "-parallel-testing-enabled", "NO",
            *(["-onlyUsePackageVersionsFromResolvedFile"] if (repo / "Package.resolved").is_file() else []), "COMPILER_INDEX_STORE_ENABLE=NO"]
-    return {"kinds": {"be.unit": {"cmd": cmd, "parser": "xcodebuild", "timeout": 3600}},
+    return {"kinds": {"mob.unit": {"cmd": cmd, "parser": "xcodebuild", "timeout": 3600}},
             "notes": [f"Swift paketi faqat iOS uchun: sxema «{scheme}», simulyatorda yuradi"]}
 
 

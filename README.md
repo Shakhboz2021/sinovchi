@@ -290,7 +290,7 @@ va `be.static` (`go vet ./...`).
 | `Cargo.toml` | `be.unit` | `cargo test --no-fail-fast` | `cargo` — logdan; kompilyatsiya xatosi crate bo'yicha «error» |
 | `Cargo.toml` | `be.static` | `cargo clippy --all-targets --message-format=json` | `clippy` — logdan |
 | `*.sln`, `*.csproj` | `be.unit` | `dotnet test --logger trx` | `trx` — `**/TestResults/*.trx` |
-| `Package.swift` | `be.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml`; faqat iOS paketi — `xcodebuild test -scheme <Nom>-Package` | `swift` — JUnit + XCTest log'idan sabab; `xcodebuild` |
+| `Package.swift` | `be.unit`, faqat iOS paketi — `mob.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml`; faqat iOS paketi — `xcodebuild test -scheme <Nom>-Package` | `swift` — JUnit + XCTest log'idan sabab; `xcodebuild` |
 
 `target/`, `TestResults/`, `.build/` `.gitignore` da bo'lmasa — natija «error» (repo'da iz qoldi). `.xcodeproj` (xcodebuild) hali yo'q.
 

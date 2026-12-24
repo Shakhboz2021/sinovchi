@@ -11,7 +11,7 @@ from unittest import mock
 
 from helpers import TmpHome
 
-from sinovchi import config, detect, run
+from sinovchi import config, detect, lang, run
 from sinovchi.drivers import xcode
 
 LOG = """Test Suite 'FeeTests' started at 2026-12-24 14:46:19.281.
@@ -85,21 +85,33 @@ class PackageTest(TmpHome):
         (d / "Package.swift").write_text(text)
         if resolved:
             (d / "Package.resolved").write_text("{}")
-        return detect.detect(d)["kinds"]["be.unit"]
+        return next(iter(detect.detect(d)["kinds"].items()))
 
     def test_ios_only_package_uses_simulator(self):
         one = 'let package = Package(\n name: "Kit", platforms: [\n .iOS(.v17)\n], products: [.library(name: "Kit", targets: ["Kit"])%s])'
-        k = self.cmd(one % "")
+        kind, k = self.cmd(one % "")
+        self.assertEqual(kind, "mob.unit")
         self.assertEqual((k["parser"], k["cmd"][k["cmd"].index("-scheme") + 1]), ("xcodebuild", "Kit"))
         self.assertIn("id={simulator}", k["cmd"])
         self.assertNotIn("-onlyUsePackageVersionsFromResolvedFile", k["cmd"])
-        k = self.cmd(one % ', .library(name: "B", targets: ["B"])', resolved=True)
+        _, k = self.cmd(one % ', .library(name: "B", targets: ["B"])', resolved=True)
         self.assertEqual(k["cmd"][k["cmd"].index("-scheme") + 1], "Kit-Package")
         self.assertIn("-onlyUsePackageVersionsFromResolvedFile", k["cmd"])
 
     def test_mac_package_stays_on_swift_test(self):
         for p in ("platforms: [.iOS(.v17), .macOS(.v14)],", "", "// platforms: [.iOS(.v17)],\n"):
-            self.assertEqual(self.cmd(f'let package = Package(name: "Kit", {p} products: [])')["cmd"][:2], ["swift", "test"], p)
+            self.assertEqual(self.cmd(f'let package = Package(name: "Kit", {p} products: [])')[1]["cmd"][:2], ["swift", "test"], p)
+
+    def test_ios_package_has_no_backend_gap(self):
+        c = {"project": {"name": "p"}, "repos": {"r": {"path": str(self.tmp), "stack": "swift"}}}
+        for kind, gap in (("mob.unit", []), ("src.secrets", ["be.unit"])):
+            cfg = config.parse({**c, "kinds": {kind: {"repo": "r", "cmd": ["x"], "parser": "exit"}}})
+            self.assertEqual(run.gaps(cfg), gap)
+
+    def test_build_error_is_explained_as_build(self):
+        self.assertEqual(lang.topic("mob.unit", "yig'ilmadi: T/A.swift:10"), "build")
+        for code, word in (("uz", "yig'ilmadi"), ("ru", "не собрался"), ("en", "did not build")):
+            self.assertIn(word, lang.explain("build", code)[0])
 
 
 class QueueTest(TmpHome):

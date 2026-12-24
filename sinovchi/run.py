@@ -479,10 +479,11 @@ def select(cfg: Config, kinds=None, repos=None) -> list:
 def gaps(cfg: Config) -> list:
     """Repo stack'iga ko'ra kutilgan, lekin konfiguratsiyada yo'q (yoki o'chirilgan) MVP turlari."""
     have = {k.kind for k in cfg.kinds.values() if k.enabled}
+    phone = {k.repo for k in cfg.kinds.values() if k.enabled and k.kind == "mob.unit"}      # faqat iOS paketi: testi mobil
     want = []
     for r in cfg.repos.values():
         for kid in plugins.registry().expected().get(r.stack, ()):
-            if kid not in have and kid not in want:
+            if kid not in have and kid not in want and not (kid == "be.unit" and r.name in phone):
                 want.append(kid)
     return want
 
