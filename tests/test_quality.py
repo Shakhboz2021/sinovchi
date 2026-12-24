@@ -98,6 +98,17 @@ class MutationTest(QualityCase):
         self.assertEqual(s["status"], "error")
         self.assertIn("nusxada o'tmadi", s["cases"][0]["message"])
 
+    @mac
+    def test_build_failure_is_not_a_survivor(self):
+        """Yig'ilmagan buzish oldingi yurishning eski hisoboti bilan «o'tdi» bo'lib qolmasin."""
+        build = ("import pathlib, sys\ns = pathlib.Path('calc.py').read_text()\nif '!=' in s:\n    sys.exit(1)\n"
+                 "pathlib.Path('out.xml').write_text('<testsuite><testcase classname=\"T\" name=\"a\"/></testsuite>')\n")
+        r = self.project({"calc.py": "def f(x):\n    return x == 1\n", "build.py": build, "tests/test_calc.py": "import calc\n"}, "test.mutation",
+                         cmd=[sys.executable, "build.py"], parser="junit", reports=["out.xml"])
+        s, cases = self.go("test.mutation")
+        self.assertEqual([n for n in cases if n.startswith("sezilmadi")], [], s)
+        self.assertFalse((r / "out.xml").exists())
+
     def test_places(self):
         def at(text, ext):
             return [(text[a:b], new, n) for a, b, new, n in quality.mutants(text, ext)]

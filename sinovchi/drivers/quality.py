@@ -7,6 +7,7 @@ Sozlash: `[kinds."test.mutation".options] minutes = 10, max = 40, min = 80`; `te
 import ast
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -25,10 +26,12 @@ from .anyinput import is_env, list_files
 
 TESTS = ("be.unit", "mob.unit", "mob.widget", "web.unit")
 COPY_LIMIT = 3 * 1024 ** 3
-DEPS = ("node_modules", ".dart_tool", "vendor")            # git ko'rmaydi, lekin testlarga kerak
+# manifest → git ko'rmaydigan, lekin testlarga kerak papkalar (yuklab olingan paketlar)
+DEPS = {"package.json": ("node_modules",), "pubspec.yaml": (".dart_tool",), "go.mod": ("vendor",), "composer.json": ("vendor",),
+        "Package.swift": (".build/checkouts", ".build/repositories", ".build/artifacts", ".build/workspace-state.json")}
 # vosita o'z keshiga yozmasdan ishlamaydi (yig'ish natijasi, qulf fayli)
 CACHES = {"flutter": ["{sdk}/bin/cache", "~/.pub-cache", "~/.dart-tool", "~/.flutter-devtools", "~/.config/flutter"], "gradle": ["~/.gradle"], "mvn": ["~/.m2"],
-          "go": ["~/Library/Caches/go-build", "~/go/pkg"], "cargo": ["~/.cargo"], "swift": ["~/Library/Caches/org.swift.swiftpm", "~/.swiftpm"],
+          "go": ["~/Library/Caches/go-build", "~/go/pkg"], "cargo": ["~/.cargo"], "swift": ["~/Library/Caches/org.swift.swiftpm", "~/.swiftpm", "{sys}/C"],
           "dotnet": ["~/.nuget", "~/.dotnet"]}
 
 
@@ -127,18 +130,33 @@ def pick(files: dict, limit: int) -> list:
     return out
 
 
+def _system() -> str:
+    """macOS foydalanuvchi keshlari papkasi (`T` va `C` ning otasi); TMPDIR unga ta'sir qilmaydi."""
+    try:
+        return str(Path(os.confstr(65537) or "/x/T").parent)
+    except (ValueError, OSError):
+        return "/x"
+
+
 def profile(work: Path, cmd: list) -> str:
-    """Yozish, tarmoq va signal faqat nusxa ichida."""
+    """Yozish, tarmoq, signal va boshqa dasturni ochish faqat nusxa ichida. SBPL'da keyingi qoida ustun."""
     exe = Path(cmd[0]).name if cmd else ""
     tool = next((t for t in CACHES if t in (exe.replace("gradlew", "gradle").replace("mvnw", "mvn"),)), "")
     sdk = str(Path(shutil.which(cmd[0]) or "/x/x").resolve().parent.parent) if cmd else ""
-    allow = [work.resolve() / "nusxa", work.resolve() / "tmp"] + [Path(p.format(sdk=sdk)).expanduser().resolve() for p in CACHES.get(tool, [])]
-    paths = " ".join(f"(subpath {json.dumps(str(p))})" for p in [*allow, "/dev"])
-    own = " ".join(f"(subpath {json.dumps(str(p))})" for p in allow[:2])
+
+    def sub(paths):
+        return " ".join(f"(subpath {json.dumps(str(p))})" for p in paths)
+    own = sub([work.resolve() / "nusxa", work.resolve() / "tmp"])
+    caches = [Path(p.format(sdk=sdk, sys=_system())).expanduser().resolve() for p in CACHES.get(tool, [])]
+    shared = ""
+    if tool == "swift":                                      # Foundation TMPDIR'ga qaramaydi: umumiy papka ochiladi, unda oldindan borlari yopiq qoladi
+        top = Path(_system()).resolve() / "T"
+        there = [p for p in top.iterdir() if p.name != "TemporaryItems"] if top.is_dir() else []
+        shared = f"(allow file-write* (subpath {json.dumps(str(top))}))\n(deny file-write* (literal {json.dumps(str(top))}) {sub(there)})\n"
     return f"""(version 1)
 (allow default)
 (deny file-write*)
-(allow file-write* {paths})
+{shared}(allow file-write* {own} {sub([*caches, "/dev"])})
 (deny network*)
 (allow network-outbound (remote ip "localhost:*") (remote unix-socket {own}))
 (allow network-bind (local ip "localhost:*") (local unix-socket {own}))
@@ -158,7 +176,7 @@ def guard(work: Path, cmd: list) -> list | None:
     f = work / "himoya.sb"                                  # yoziladigan papkalardan tashqarida: buzilgan kod uni o'zgartira olmaydi
     f.write_text(profile(work, cmd), encoding="utf-8")
     wrap = ["sandbox-exec", "-f", str(f)]
-    probe = Path(tempfile.gettempdir()).resolve() / f"sinovchi-himoya-{work.name}"
+    probe = Path.home() / f".sinovchi-himoya-{work.name}"
     inside = work / "tmp" / "yozish"
     test = "import sys,pathlib\npathlib.Path(sys.argv[1]).touch()\ntry:\n    pathlib.Path(sys.argv[2]).touch()\nexcept OSError:\n    sys.exit(7)\n"
     try:
@@ -180,15 +198,22 @@ def copy(root: Path, dest: Path) -> str:
         to = dest / f.relative_to(root)
         to.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, to, follow_symlinks=False)
-    for d in {f.parent for f in files if f.name in ("package.json", "pubspec.yaml", "go.mod", "composer.json")}:
-        for n in DEPS:
-            src, to = d / n, dest / d.relative_to(root) / n
-            if src.is_dir() and not to.exists():
+    for f in [f for f in files if f.name in DEPS]:
+        for n in DEPS[f.name]:
+            src, to = f.parent / n, dest / f.parent.relative_to(root) / n
+            if src.exists() and not to.exists():
+                to.parent.mkdir(parents=True, exist_ok=True)
                 fast = ["cp", "-cR"] if sys.platform == "darwin" else ["cp", "-R", "--reflink=auto"]
                 if subprocess.run([*fast, str(src), str(to)], capture_output=True).returncode != 0:
                     shutil.rmtree(to, ignore_errors=True)
-                    shutil.copytree(src, to, symlinks=True)
+                    shutil.copytree(src, to, symlinks=True) if src.is_dir() else shutil.copy2(src, to)
     return ""
+
+
+def _tail(where: Path, n: int = 6) -> str:
+    log = next(iter((where / "logs").glob("*.log")), None)
+    lines = [x.strip()[:300] for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()] if log else []
+    return "\n".join([x for x in lines if re.search(r"error|fatal|denied|not permitted", x, re.I)][-n:] or lines[-n:])
 
 
 def _outer(cfg, repo: Path) -> Path:
@@ -219,7 +244,7 @@ def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
         return {"error": err}
     there = base / repo.relative_to(outer)
     (work / "tmp").mkdir()
-    cmd = list(k.cmd) + (["--disable-sandbox"] if [Path(c).name for c in k.cmd[:2]] == ["swift", "test"] else [])
+    cmd = list(k.cmd) + (["--disable-sandbox", "--disable-automatic-resolution"] if [Path(c).name for c in k.cmd[:2]] == ["swift", "test"] else [])
     wrap = guard(work, cmd)
     if wrap is None:
         return {"skip": "himoyalangan muhit yo'q (macOS sandbox-exec) — buzilgan kod himoyasiz yuritilmaydi"}
@@ -231,7 +256,7 @@ def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
     good = {_key(c) for c in first.cases if c.status == "passed"}
     if not good:
         why = first.message or next((c.message for c in first.cases if c.message), "")
-        return {"error": f"testlar nusxada o'tmadi, mutatsion sinov yurmadi: {why[:400]}"}
+        return {"error": f"testlar nusxada o'tmadi, mutatsion sinov yurmadi: {why[:400]}\n{_tail(work / 'asl')}"}
     clean = first.status == "passed"
     langs = runner._langs(k)
     files = atlas.look(base)["files"]
@@ -253,7 +278,7 @@ def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
             continue
         spots[r], plans[r] = mutants(text, Path(r).suffix), (near, every)
     total = sum(map(len, spots.values()))
-    res = {"total": total, "files": len(spots), "killed": 0, "invalid": 0, "alive": [], "done": 0, "took": took}
+    res = {"total": total, "files": len(spots), "killed": 0, "weak": sum(c.status in ("failed", "error") for c in first.cases), "invalid": 0, "alive": [], "done": 0, "took": took}
     fast = [*cmd, "-f"] if clean and k.parser == "unittest" else [*cmd, "-x"] if clean and k.parser == "pytest" else cmd
     km = replace(k2, cmd=fast, timeout=int(took * 3) + 20)
     for i, (r, (a, b, new, line)) in enumerate(pick(spots, limit)):
@@ -266,12 +291,15 @@ def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
             near, every = plans[r]
             dead = None
             for step, only in enumerate([near, every] if near and near != every else [every]):
+                for old in (p for pat in k.reports for p in there.glob(pat)):      # yig'ilmasa, oldingi hisobot o'qilib qolmasin
+                    old.unlink()
                 s = _run(cfg2, km, work / f"m{i}-{step}", only)
+                ok = {_key(c) for c in s.cases if c.status == "passed"}
                 bad = [c for c in s.cases if c.status in ("failed", "error")]
                 if any(_key(c) in good for c in bad) or s.exit_code is None and s.message.startswith("vaqt tugadi"):
                     dead = True
                     break
-                dead = None if bad and clean or s.status == "error" else False
+                dead = False if ok and (only is not None and not bad or good <= ok) else None      # yig'ilmagan yoki natija to'liq emas
                 if dead is None:
                     break
         finally:
@@ -312,7 +340,8 @@ def check_mutation(ctx):
             cases.append(Case(name=redact(f"sezilmadi @ {pre}{f}:{line}"), status="skipped",
                               message=redact(f"Kod buzildi, testlar baribir o'tdi.\nedi:    {was[:200]}\nbo'ldi: {now[:200]}")[:MSG_LIMIT]))
         notes.append(f"{k.id}: {r['killed'] + len(r['alive'])} buzishdan {r['killed']} tasini testlar sezdi; sinalgani {r['done']}/{r['total']} joy, {r['files']} fayl"
-                     + (f"; {r['invalid']} tasi yig'ilmadi, hisobga olinmadi" if r["invalid"] else "") + ("; vaqt tugadi" if r["done"] < min(limit, r["total"]) else ""))
+                     + (f"; {r['invalid']} tasi yig'ilmadi, hisobga olinmadi" if r["invalid"] else "") + (f"; {r['weak']} test nusxada yiqildi va hisobga kirmadi" if r["weak"] else "")
+                     + ("; vaqt tugadi" if r["done"] < min(limit, r["total"]) else ""))
     seen = killed + alive
     if not seen:
         bad = any(c.status == "error" for c in cases)
@@ -467,17 +496,21 @@ def check_coverage(ctx):
         hit, total = hit + h, total + n
         notes.append(f"{k.id}: {100 * h / n:.0f}% ({h}/{n} qator, {len(known)} fayl)" + ("" if s.status in ("passed", "flaky") else f"; testlar holati: {s.status}"))
         suffix = {Path(f).suffix for f in known}
-        weak = []
+        weak, absent = [], 0
         for f, e in g.items():
             br = (e.get("f") or {}).get("br", 0)
             if br < 8 or Path(f).suffix not in suffix or graph.is_test(f) or e.get("i"):
                 continue
             a, b = known.get(f) or next((v for x, v in known.items() if f.endswith("/" + x)), (0, 0))
-            if not b or a / b < 0.5:
+            if not b:
+                absent += 1
+            elif a / b < 0.5:
                 weak.append((br, f, a, b))
         for br, f, a, b in sorted(weak, key=lambda x: (-x[0], x[1]))[:40]:
             cases.append(Case(name=redact(f"kam-sinalgan @ {k.repo + '/' if len(kinds) > 1 else ''}{f}"), status="skipped",
-                              message=(f"{a}/{b} qator ({100 * a / b:.0f}%)" if b else "birorta qatori yurmadi") + f", {br} shart"))
+                              message=f"{a}/{b} qator ({100 * a / b:.0f}%), {br} shart"))
+        if absent:                                          # vosita ko'rsatmagani «yurmadi» degani emas
+            notes.append(f"{k.id}: {absent} ta murakkab fayl qamrov hisobotiga kirmagan (vosita ularni ko'rmadi yoki testlar yuklamadi)")
         if len(weak) > 40:
             notes.append(f"{k.id}: yana {len(weak) - 40} ta kam sinalgan murakkab fayl")
     if not seen:
