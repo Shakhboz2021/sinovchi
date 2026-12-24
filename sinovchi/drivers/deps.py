@@ -287,7 +287,9 @@ def _wants(f: Path, eco: str) -> bool:
         if eco == "Python":
             data = tomllib.loads(_text(f))
             p = data.get("project")
-            return not p or bool(p.get("dependencies") or p.get("optional-dependencies") or p.get("dynamic") or data.get("dependency-groups") or data.get("tool"))
+            tool = data.get("tool") or {}                    # [tool.setuptools], [tool.ruff] paket emas
+            return not p or bool(p.get("dependencies") or p.get("optional-dependencies") or "dependencies" in p.get("dynamic", ())
+                                 or data.get("dependency-groups") or any("dependencies" in k or k == "group" for n in ("poetry", "pdm", "uv") for k in tool.get(n) or {}))
         if eco == "npm":
             data = json.loads(_text(f))
             return any(data.get(k) for k in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"))

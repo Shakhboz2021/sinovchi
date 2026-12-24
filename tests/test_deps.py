@@ -94,8 +94,9 @@ class DepsTest(unittest.TestCase):
 
     def test_no_packages_needs_no_lock(self):
         """0014: tashqi paketi yo'q loyihaga «qulf fayli yo'q» deyilmaydi; bilib bo'lmasa — aytiladi."""
-        cases = {"pyproject.toml": (['[project]\nname = "a"\ndependencies = []\n'],
-                                    ['[project]\ndependencies = ["x"]\n', '[project]\ndynamic = ["dependencies"]\n', "[tool.poetry.dependencies]\nx = '1'\n", "buzuq ["]),
+        cases = {"pyproject.toml": (['[project]\nname = "a"\ndependencies = []\n', '[project]\nname = "a"\ndynamic = ["version"]\n[tool.setuptools]\npackages = ["a"]\n'],
+                                    ['[project]\ndependencies = ["x"]\n', '[project]\ndynamic = ["dependencies"]\n', "[tool.poetry.dependencies]\nx = '1'\n",
+                                     '[project]\nname = "a"\n[tool.uv]\ndev-dependencies = ["x"]\n', '[project]\nname = "a"\n[tool.poetry.group.dev.dependencies]\nx = "1"\n', "buzuq ["]),
                  "package.json": (['{"name": "a"}'], ['{"devDependencies": {"x": "1"}}', "{buzuq", "[]"]),
                  "Package.swift": (["let package = Package(name: \"A\")"], ["dependencies: [.package(url: \"u\", from: \"1.0.0\")]"])}
         for name, (free, need) in cases.items():
