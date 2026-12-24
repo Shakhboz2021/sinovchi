@@ -2,7 +2,7 @@
 
 Faqat o'qiydi: kod, build va testlar ishga tushirilmaydi, hech narsa tashqariga yuborilmaydi (web manzil bo'lsa —
 o'sha stendning bosh sahifasiga bitta GET). `.env` o'qilmaydi. Natija:
-`<data_dir>/profiles/<loyiha>/profile.json` (ilova va skriptlar uchun) va `context.md` (yordamchi uchun).
+`<ildiz>/.sinovchi/` (xarita, atlas.py), `<data_dir>/profiles/<loyiha>/profile.json` (ilova va skriptlar uchun) va `context.md` (yordamchi uchun).
 """
 import json
 import re
@@ -11,8 +11,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from . import http, paths
-from .drivers.anyinput import TEXT_LIMIT, _decode, is_env, list_files, rel
+from . import atlas, http, paths
+from .drivers.anyinput import is_env
 from .drivers.sectest import GENERATED
 from .kinds import base, title
 from .redact import redact
@@ -93,64 +93,105 @@ def _source_roots(cfg) -> list:
     return [(n, p) for n, p in out if p.is_dir() and not any(p != q and p.is_relative_to(q) for _, q in out)]
 
 
-def scan(cfg) -> dict:
+LOCKS = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "pubspec.lock",
+         "Gemfile.lock", "composer.lock", "gradle.lockfile", "Podfile.lock")
+
+
+def facts(r: str, load) -> dict:
+    """Bitta fayldan o'rganilgani — `.sinovchi` da saqlanadi, fayl o'zgarmasa qayta o'qilmaydi. load — matnni o'qiydi yoki None (katta fayl)."""
+    name = r.rsplit("/", 1)[-1]
+    ext = Path(name).suffix.lower()
+    manifest = name in MANIFESTS
+    if load is None or not manifest and ext not in LANGS and ext not in atlas.LINKED and r not in ("README.md", "readme.md"):
+        return {}
+    text = load()
+    if text is None:
+        return {}
+    out = {}
+    if manifest:
+        out["fw"] = [[n, area] for rx, n, area in FRAMEWORKS if rx.search(text)]
+        if name == "package.json":
+            out.update(_npm(text))
+        elif name == "pubspec.yaml":
+            m = re.search(r"^name:\s*['\"]?(\w+)", text, re.M)
+            out["pub"] = m.group(1) if m else ""
+    if r.lower() == "readme.md":
+        out["sum"] = _intro(text)
+    if TEST.search(r):
+        out["test"] = 1
+    out["l"] = atlas.links(ext, text)
+    if ext not in LANGS or GENERATED.search(r):
+        return {k: v for k, v in out.items() if v}
+    out["n"] = text.count("\n") + 1
+    if "test" not in out:
+        out["ep"] = len(ENDPOINT.findall(text))
+        if SCREEN.search(r):
+            out["scr"] = 1
+        elif ext not in NOT_LOGIC:
+            code = "\n".join(x for x in text.splitlines() if not re.match(r"\s*(?://|#|\*|/\*)", x))
+            out["br"] = len(BRANCH.findall(code))
+            out["logic"] = 1
+    return {k: v for k, v in out.items() if v}
+
+
+def _npm(text: str) -> dict:
+    try:
+        d = json.loads(text)
+        deps = {n for k in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies") for n in (d.get(k) or {})}
+        return {"pkg": str(d.get("name") or ""), "npm": sorted(deps)}
+    except (ValueError, AttributeError, TypeError):
+        return {}
+
+
+def look(cfg, fresh: bool = False) -> dict:
+    """{ildiz: xarita} — o'zgarmagan fayllar `.sinovchi` dan olinadi."""
+    return {p: atlas.look(p, None if fresh else atlas.load(p)) for _, p in _source_roots(cfg)}
+
+
+def scan(cfg, maps: dict | None = None) -> dict:
+    """Xaritalardan loyiha profili. Git ko'rmaydigan fayllar kuzatiladi, lekin profilga kirmaydi."""
     langs, frames, domains = Counter(), {}, Counter()
     p = {"files": 0, "lines": 0, "tests": 0, "endpoints": 0, "screens": 0, "docs": [], "openapi": [], "ci": False, "docker": False,
          "migrations": 0, "locks": [], "summary": "", "complete": True}
     logic, tested = [], set()
     roots = _source_roots(cfg)
+    maps = look(cfg, True) if maps is None else maps
     for rname, root in roots:
         pre = f"{rname}/" if len(roots) > 1 else ""
-        files, full = list_files(root)
-        p["complete"] &= full
-        for f in files:
-            r, ext = rel(f, root), f.suffix.lower()
-            if is_env(f) or not f.is_file():
+        p["complete"] &= maps[root]["complete"]
+        for r, e in maps[root]["files"].items():
+            name = r.rsplit("/", 1)[-1]
+            ext = Path(name).suffix.lower()
+            if e.get("i") or e.get("n") or is_env(Path(name)):
                 continue
             p["files"] += 1
             p["ci"] |= bool(CI.search(r))
-            p["docker"] |= f.name == "Dockerfile" or bool(re.match(r"(docker-)?compose\.ya?ml$", f.name))
+            p["docker"] |= name == "Dockerfile" or bool(re.match(r"(docker-)?compose\.ya?ml$", name))
             p["migrations"] += bool(re.search(r"(^|/)(?:migrations?|liquibase|flyway|changelog)/", r, re.I))
             if DOCS.match(r):
                 p["docs"].append(pre + r)
             if OPENAPI.search(r):
                 p["openapi"].append(pre + r)
-            if f.name in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock", "go.sum", "pubspec.lock",
-                          "Gemfile.lock", "composer.lock", "gradle.lockfile", "Podfile.lock"):
+            if name in LOCKS:
                 p["locks"].append(pre + r)
-            manifest = f.name in MANIFESTS
-            if not manifest and ext not in LANGS and r not in ("README.md", "readme.md"):
+            f = e.get("f") or {}
+            frames.update((n, area) for n, area in f.get("fw", []))
+            p["summary"] = p["summary"] or f.get("sum", "")
+            if not f.get("n"):
                 continue
-            try:
-                text = _decode(f.read_bytes()) if f.stat().st_size <= TEXT_LIMIT else None
-            except OSError:
-                continue
-            if text is None:
-                continue
-            if manifest:
-                for rx, n, area in FRAMEWORKS:
-                    if rx.search(text):
-                        frames[n] = area
-            if r.lower() == "readme.md" and not p["summary"]:
-                p["summary"] = _intro(text)
-            if ext not in LANGS or GENERATED.search(r):
-                continue
-            n = text.count("\n") + 1
-            langs[LANGS[ext]] += n
-            p["lines"] += n
-            if TEST.search(r):
+            langs[LANGS[ext]] += f["n"]
+            p["lines"] += f["n"]
+            if f.get("test"):
                 p["tests"] += 1
-                tested.add(_stem(f.name))
+                tested.add(_stem(name))
                 continue
-            p["endpoints"] += len(ENDPOINT.findall(text))
-            screen = bool(SCREEN.search(r))
-            p["screens"] += screen
-            if ext in NOT_LOGIC or screen:
+            p["endpoints"] += f.get("ep", 0)
+            p["screens"] += f.get("scr", 0)
+            if not f.get("logic"):
                 continue
             tags = [d for rx, d in DOMAIN if rx.search(r)]
             domains.update(tags)
-            code = "\n".join(x for x in text.splitlines() if not re.match(r"\s*(?://|#|\*|/\*)", x))
-            logic.append({"file": pre + r, "branches": len(BRANCH.findall(code)), "lines": n, "domains": tags[:3], "stem": _stem(f.name)})
+            logic.append({"file": pre + r, "branches": f.get("br", 0), "lines": f["n"], "domains": tags[:3], "stem": _stem(name)})
     # testi yo'q (nomi bo'yicha) va shartlari ko'p fayllar; biznes sohasidagilar oldinroq
     risky = [x for x in logic if x["branches"] >= 8 and x["stem"] not in tested]
     risky.sort(key=lambda x: (-(x["branches"] * (2 if x["domains"] else 1)), x["file"]))
@@ -308,8 +349,52 @@ def context_md(cfg, p: dict, sugg: list) -> str:
     return "\n".join(L)
 
 
+def map_md(cfg, maps: dict, delta: dict) -> str:
+    """Xarita bo'limlari: tuzilish, tayanch fayllar, o'zgarish va uning ta'siri."""
+    L = []
+    for name, root in _source_roots(cfg):
+        m = maps[root]
+        head = f" — {name}" if len(maps) > 1 else ""
+        mods = {}
+        for r, e in m["files"].items():
+            f = e.get("f") or {}
+            if e.get("i") or not f.get("n"):
+                continue
+            parts = r.split("/")[:-1]
+            x = mods.setdefault("/".join(parts[:3]) or ".", [0, 0, 0])
+            x[0] += 1
+            x[1] += f["n"]
+            x[2] += bool(f.get("test"))
+        if mods:
+            top = sorted(mods.items(), key=lambda x: (-x[1][1], x[0]))
+            L += ["", f"## Tuzilish{head}"] + [f"- {k}/ — {v[0]} fayl, {v[1]} qator" + (f", test {v[2]}" if v[2] else "") for k, v in top[:25]]
+            if len(top) > 25:
+                L.append(f"- … yana {len(top) - 25} papka")
+        hubs = atlas.Graph(m["files"]).hubs(15)
+        if hubs:
+            L += ["", f"## Eng ko'p fayl tayanadigan fayllar{head} (o'zgarsa, ta'siri keng)"] + [f"- {r} ← {n} fayl" for r, n in hubs]
+    L += delta_md(delta)
+    return "\n".join(L)
+
+
+def delta_md(d: dict) -> list:
+    if not d.get("since"):
+        return []
+    L = ["", f"## O'zgarish: {d['since']}"]
+    if not d["changed"]:
+        return L + ["- o'zgarish yo'q"]
+
+    def part(title_, items, n=40):
+        if not items:
+            return []
+        return [f"### {title_} ({len(items)})"] + [f"- {x}" for x in items[:n]] + ([f"- … yana {len(items) - n} ta"] if len(items) > n else [])
+    L += part("O'zgargan fayllar", d["changed"]) + part("Ta'sir qilishi mumkin, yaqinlari oldin (importlar bo'yicha)", d["affected"]) + part("Tegishli testlar", d["tests"])
+    L += part("Ta'siri importdan bilinmaydi — to'liq tekshirish kerak", d["wide"])
+    return L + ["", "Importda ko'rinmaydigan bog'lanish (API, DI, refleksiya, native, matnli nom) bu ro'yxatda yo'q."]
+
+
 def study(cfg, fresh: bool = True) -> tuple:
-    """(natija lug'ati, papka) — profile.json va context.md yoziladi. fresh=False — git o'zgarmagan bo'lsa, eslab qolingani olinadi."""
+    """(natija lug'ati, papka) — `.sinovchi`, profile.json va context.md yoziladi. fresh=False — faqat o'zgargan fayllar qayta o'qiladi."""
     from . import remember
     from . import targets as tg
     notes = []
@@ -317,16 +402,12 @@ def study(cfg, fresh: bool = True) -> tuple:
         err = tg.ensure(r, cfg.name)
         if err:
             notes.append(f"{r.name}: manba olinmadi — {err}")
-    now, before = remember.states(cfg), (remember.read(cfg.name).get("study") or {}).get("state")
-    p = None if fresh else remember.cached_scan(cfg, now)
-    cached = p is not None
-    if not cached:
-        p = scan(cfg)
-        remember.keep_scan(cfg, now, p)
+    olds = {p: atlas.load(p) for _, p in _source_roots(cfg)}
+    maps = {p: atlas.look(p, None if fresh else old) for p, old in olds.items()}
+    p = scan(cfg, maps)
     p["stacks"] = sorted({r.stack for r in cfg.repos.values() if r.stack != "other"})
     p["targets"] = [{"name": t.name, "kind": t.kind} for t in cfg.targets.values()]
-    remember.keep_config(cfg)
-    p["source"] = bool(_source_roots(cfg))
+    p["source"] = bool(maps)
     if cfg.web:
         p["web"] = look_web(cfg)
         if p["web"].get("error"):
@@ -334,8 +415,21 @@ def study(cfg, fresh: bool = True) -> tuple:
     sugg = suggest(cfg, p)
     d = profile_dir(cfg.name)
     d.mkdir(parents=True, exist_ok=True)
+    delta = remember.delta(cfg, maps, olds)
+    context = context_md(cfg, p, sugg) + map_md(cfg, maps, delta) + "\n"
+    stores = []
+    for root, m in maps.items():
+        at = atlas.save(root, m)
+        (at / "context.md").write_text(context, encoding="utf-8")
+        stores.append(str(at))
+        if at.name != atlas.NAME:
+            notes.append(f"{root}: ichiga yozib bo'lmaydi, xarita Sinovçi papkasida: {at}")
     data = {"schema": SCHEMA, "project": cfg.name, "config": str(cfg.source or ""), "studied": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "groups": [{"id": g, "title": t} for g, t in GROUPS], "profile": p, "suggestions": sugg, "notes": notes, "memory": remember.about(cfg, now, cached, before), "context": str(d / "context.md")}
-    (d / "context.md").write_text(context_md(cfg, p, sugg), encoding="utf-8")
+            "groups": [{"id": g, "title": t} for g, t in GROUPS], "profile": p, "suggestions": sugg, "notes": notes,
+            "memory": remember.about(cfg, maps, olds, delta), "context": str(d / "context.md")}
+    (d / "context.md").write_text(context, encoding="utf-8")
+    data["memory"]["stores"] = stores + remember.target_maps(cfg, context)
     (d / "profile.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    remember.keep_study(cfg, maps)
+    remember.keep_config(cfg)
     return data, d

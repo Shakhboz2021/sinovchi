@@ -112,6 +112,8 @@ def classify(thing: str, as_kind: str | None = None) -> Target:
             raise TargetError(f"topilmadi: {thing} (Docker image bo'lsa — docker://{thing})")
         raise TargetError(f"topilmadi: {thing}")
     name = _name_from(str(p.resolve()))
+    if p.name.endswith(".sinovchi"):
+        raise TargetError(f"{p.name} — Sinovçi xaritasi, tekshiriladigan narsa emas; ko'rish: sinovchi map" + ("" if p.is_dir() else f" {p}"))
     if p.is_dir():
         if p.suffix == ".app" and (p / "Info.plist").is_file():
             return Target("ios-app", str(p.resolve()), name, ".app papka (simulator yig'masi)")

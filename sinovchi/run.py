@@ -3,7 +3,9 @@
 Repo'lar parallel, bitta repo ichida turlar ketma-ket (bir xil build papkasi uchun).
 Natija: ~/.local/share/sinovchi/runs/<loyiha>/<run_id>/ (results.json, logs/, junit/).
 """
+import hashlib
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -16,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import baseline as baseline_mod
-from . import remember
+from . import atlas, remember, study
 from . import config, dismiss, gitguard, paths, plugins, results, standards
 from .config import Config, KindConf
 from .drivers import flutter, node, static
@@ -150,6 +152,73 @@ def run_builtin(cfg: Config, k: KindConf, cache: dict, run_dir: Path | None = No
     return suite
 
 
+def _sig(k: KindConf) -> str:
+    return hashlib.sha256(repr((k.cmd, k.parser, sorted(k.env.items()), sorted((str(a), str(b)) for a, b in k.options.items()))).encode()).hexdigest()[:16]
+
+
+def _langs(k: KindConf) -> set:
+    """Buyruqqa test fayllari ro'yxatini berish mumkin bo'lgan vositalar."""
+    if k.parser == "flutter":
+        return atlas.DART
+    if k.parser == "pytest" and any(Path(c).name == "pytest" for c in k.cmd):
+        return atlas.PY
+    if k.parser == "jest-json" and {"jest", "vitest"} & {Path(c).name for c in k.cmd}:
+        return atlas.JS
+    return set()
+
+
+def _runnable(r: str, langs: set) -> bool:
+    n = Path(r).name
+    if langs is atlas.DART:
+        return n.endswith("_test.dart")
+    if langs is atlas.PY:
+        return n.startswith("test_") or n.endswith("_test.py")
+    return bool(re.search(r"\.(?:test|spec)\.\w+$", n)) or "__tests__" in Path(r).parts
+
+
+def narrow(cfg: Config, k: KindConf, maps: dict) -> tuple:
+    """(test fayllari | None — to'liq, izoh). Asos — shu turning oxirgi TO'LIQ yugurishi: o'zgarishlar yig'ilib boradi, oldin yiqilgani qayta yuradi."""
+    langs = _langs(k)
+    if not langs:
+        return None, "bu vosita bilan testlarni tanlab bo'lmaydi"
+    last = (remember.read(cfg.name).get("full") or {}).get(k.id)
+    was = remember.base(cfg.name, last["run"]) if last else None
+    if not was:
+        return None, "hali to'liq yurmagan"
+    if last["sig"] != _sig(k):
+        return None, "buyruq yoki sozlamasi o'zgargan"
+    path = cfg.repos[k.repo].path
+    root = next((p for p in maps if path == p or path.is_relative_to(p)), None)
+    if root is None or str(root) not in was:
+        return None, "manba xaritasi yo'q"
+    new, old = maps[root]["files"], was[str(root)]
+    diff = [r for r in set(new) | set(old) if (new.get(r) or {}).get("h") != (old.get(r) or {}).get("h")]
+    tests, why = atlas.pick(new, old, sorted(diff), langs)
+    if tests is None:
+        return None, why
+    pre = "" if path == root else path.relative_to(root).as_posix() + "/"
+    own = sorted(r[len(pre):] for r in new if r.startswith(pre) and _runnable(r, langs))
+    if k.parser == "flutter":
+        own = flutter.select_files(path, k.options.get("select", flutter.DEFAULT_SELECT.get(k.kind, "all")), k.options.get("test_dir", "test"))
+    failed = set(last["failed"])
+    if not failed <= set(own):
+        return None, "oldin yiqilgan testning fayli aniqlanmadi"
+    if langs is atlas.JS and any(re.search(r"[^\w./-]", r) for r in own):
+        return None, "test fayli nomida maxsus belgi bor"
+    want = {r[len(pre):] for r in tests if r.startswith(pre)} | failed
+    files = [r for r in own if r in want]
+    return files, f"qisman: {len(files)}/{len(own)} test fayli — {last['run']} dan beri o'zgargan {len(diff)} fayl va oldin yiqilganlar bo'yicha (importlar asosida)"
+
+
+def _full_record(k: KindConf, s: results.Suite, repo: Path) -> dict:
+    out = set()
+    for c in s.cases:
+        if c.status in ("failed", "error", "flaky"):
+            f = Path(c.classname.split("::")[0])
+            out.add(f.relative_to(repo).as_posix() if f.is_absolute() and f.is_relative_to(repo) else f.as_posix())
+    return {"sig": _sig(k), "failed": sorted(out)}
+
+
 def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="") -> results.Suite:
     """Buyruqni bir marta bajarib, natijani o'qiydi (gitguard tekshiruvisiz)."""
     repo = cfg.repos[k.repo]
@@ -281,7 +350,7 @@ def merge_rerun(first: results.Suite, second: results.Suite) -> results.Suite:
     return first
 
 
-def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results.Suite:
+def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None) -> results.Suite:
     if k.driver != "command":
         return run_builtin(cfg, k, ctx_cache if ctx_cache is not None else {}, run_dir)
     repo = cfg.repos[k.repo]
@@ -299,11 +368,13 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None) -> results
     if not repo.path.is_dir():
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
-    files = None
+    files = list(only) if only is not None else None
     if k.parser == "flutter":
         test_dir = k.options.get("test_dir", "test")
         select = k.options.get("select", flutter.DEFAULT_SELECT.get(k.kind, "all"))
         files = flutter.select_files(repo.path, select, test_dir)
+        if only is not None:
+            files = [f for f in files if f in set(only)]
         if not files:
             suite.status = "not_applicable"
             suite.message = f"{test_dir}/ da «{select}» turidagi test fayli yo'q"
@@ -352,9 +423,9 @@ def gaps(cfg: Config) -> list:
     return want
 
 
-def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra=None, only_extra=False) -> tuple:
+def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra=None, only_extra=False, changed=False) -> tuple:
     """(Run, run_dir, results dict). extra(run_dir, progress) → [Suite] — oldin yuritiladi (qabul ssenariylari);
-    only_extra — sozlangan turlarsiz, faqat extra."""
+    only_extra — sozlangan turlarsiz, faqat extra; changed — faqat o'zgarish ta'sir qilgan test fayllari (aniqlab bo'lmasa — to'liq)."""
     chosen = [] if only_extra else select(cfg, kinds, repos)
     rid, run_dir = new_run_dir(cfg.name)
     run = results.Run(project=cfg.name, run_id=rid, started=_now_iso())
@@ -371,7 +442,8 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         err = tg.ensure(cfg.repos[rname], cfg.name)
         if err and progress:
             progress(f"⚠️ {rname}: manba olinmadi — {err}")
-    git_now = remember.states(cfg)                       # testlardan oldingi holat
+    maps = {} if only_extra else study.look(cfg)         # testlardan oldingi holat
+    full, partial = {}, []
     groups = {}
     for k in chosen:
         groups.setdefault(k.repo, []).append(k)
@@ -383,7 +455,18 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
         for k in items:
             if progress:
                 progress(f"→ {k.id} ({k.repo or 'hammasi'})")
-            s = run_kind(cfg, k, run_dir, ctx_cache)
+            only, note = narrow(cfg, k, maps) if changed and k.driver == "command" else (None, "")
+            if progress and note:
+                progress(f"  {k.id}: {note if only is not None else 'to‘liq yuradi — ' + note}")
+            if only == []:
+                s = results.Suite(kind=k.kind, repo=k.repo, cmd=redact(shlex.join(k.cmd)), status="not_applicable")
+            else:
+                s = run_kind(cfg, k, run_dir, ctx_cache, only)
+            if only is not None:
+                partial.append(k.id)
+                s.message = "; ".join(filter(None, [note, s.message]))
+            elif _langs(k) and s.status not in ("error", "not_applicable") and k.repo in cfg.repos:
+                full[k.id] = _full_record(k, s, cfg.repos[k.repo].path)
             if progress:
                 progress(f"  {k.id} ({k.repo or 'hammasi'}): {s.status}")
             out.append(s)
@@ -401,6 +484,8 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     run.gaps = gaps(cfg) if not kinds and not repos and not only_extra else []
     standards.annotate(run.suites)
     dismiss.apply(cfg.name, run.suites)
+    if partial:
+        (run_dir / baseline_mod.PARTIAL).write_text("\n".join(partial) + "\n", encoding="utf-8")
     run.regression, reg_suite = baseline_mod.regression(cfg.name, run.to_dict(), baseline)
     run.suites.append(reg_suite)
     run.duration = time.time() - t0
@@ -409,9 +494,32 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     export(data, run_dir, progress)
     (paths.runs_dir(cfg.name) / "latest").write_text(rid + "\n", encoding="utf-8")
     if not only_extra:
-        remember.keep_run(cfg, git_now, rid)
+        remember.keep_run(cfg, maps, rid, full)
+        _leave(cfg, maps, data, run_dir)
     remember.keep_config(cfg)
     return run, run_dir, data
+
+
+def _leave(cfg: Config, maps: dict, data: dict, run_dir: Path) -> None:
+    """Oxirgi natija `.sinovchi` da ham tursin: yordamchi loyihani qayta o'qimay, nima yiqilganini bilsin."""
+    bad = [(s, c) for s in data["suites"] if s["kind"] != "regression" for c in s["cases"] if c["status"] in ("failed", "error")]
+    s = data["summary"]
+    L = [f"# Oxirgi tekshiruv: {data['status']}", "", f"- yugurish: {data['run_id']}, {data['finished']}",
+         f"- jami {s['cases']}, o'tdi {s['passed']}, yiqildi {s['failed']}, xato {s['error']}, beqaror {s['flaky']}, o'tkazildi {s['skipped']}",
+         f"- to'liq topshiriq: {run_dir / 'fix.md'}"]
+    # yugurish raqami niqoblanmaydi: 14 xonali son ba'zan karta raqamiga o'xshab qoladi
+    L += [f"- {x['kind']}: {x['message']}" for x in data["suites"] if x.get("message", "").startswith("qisman:")]
+    L += ["", "## Yiqilganlar"] * bool(bad) + [redact(f"- {x['kind']} · {(c.get('classname') or '') + ' › ' if c.get('classname') else ''}{c['name']}") for x, c in bad[:60]]
+    text = "\n".join(L) + "\n"
+    for root, m in maps.items():
+        try:
+            d = atlas.place(root)
+            if atlas.load(root) is None:
+                atlas.save(root, m)
+            (d / "last-run.md").write_text(text, encoding="utf-8")
+        except OSError:
+            continue
+    remember.target_maps(cfg, "", {"id": data["run_id"], "status": data["status"], "summary": s, "failed": [redact(c["name"]) for _, c in bad[:60]]})
 
 
 def export(data: dict, run_dir: Path, progress=None) -> list:

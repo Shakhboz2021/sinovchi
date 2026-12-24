@@ -128,11 +128,33 @@ JWT tekshiruvi token nusxasini imzosiz qilib, bitta GET so'rov bilan stendga yub
 Fayllar: `standards.{uz,ru,en}.html`; `findings.sarif` da `external/cwe/cwe-N` yorliqlari. Tashqi vosita SARIF'idagi CWE ham o'qiladi.
 Plagin `ctx.covers += ["CWE-89"]` va `Case(refs=["CWE-89"])` bilan o'z bandlarini qo'shadi.
 
-### Loyiha xotirasi
-Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi. Git'da o'zgarish bo'lmasa (HEAD ham, commit qilinmagan fayllar ham),
-fayllar qayta o'qilmaydi. O'zgargan bo'lsa — qayta o'rganiladi: qo'lda kiritilgan sozlama qoladi, yangi aniqlangan turlar qo'shiladi.
-Git yo'q papka har safar o'rganiladi. Test natijasi keshdan berilmaydi, faqat oxirgi tekshiruvdan beri kod o'zgargani aytiladi.
-Xotira: `~/.local/share/sinovchi/profiles/<loyiha>/`; papkani o'chirsangiz, unutiladi. To'liq qayta o'rganish: `sinovchi study -p <loyiha>`.
+### `.sinovchi` — loyiha xaritasi
+O'rganilgan har loyiha ildizida `.sinovchi/` paydo bo'ladi (o'zini git'dan yashiradi). Boshqa narsalar uchun — yonida bitta `<nom>.sinovchi`
+fayli; sayt, image va git repo ichidagi fayl uchun u `~/.local/share/sinovchi/profiles/<loyiha>/` da.
+
+| Fayl | Ichida |
+|---|---|
+| `context.md` | yordamchi uchun: tuzilish, tayanch fayllar, o'zgarish, uning ta'siri va tegishli testlar |
+| `last-run.md` | oxirgi tekshiruv xulosasi va yiqilganlar |
+| `index.json` | fayllar belgisi va har fayldan o'rganilgani |
+
+- Git ko'rmaydigan fayllar ham kuzatiladi (`local.properties`, generatsiya qilingan kod); `build`, `Pods`, `node_modules` kabi yig'ma papkalar — yo'q.
+- Mazmuni o'zgargan fayl qayta o'qiladi, qolgani xaritadan olinadi. Git shart emas. `.env` ochilmaydi, faqat hajmi va vaqti kuzatiladi.
+- Bog'lanish importlardan olinadi (Dart, Python, JS/TS, Java, Kotlin). API, DI, refleksiya va native chaqiruv ko'rinmaydi.
+- Begona yoki o'zgartirilgan `index.json` ga ishonilmaydi: hammasi qayta o'rganiladi. Ichidagi hech narsa ishga tushirilmaydi.
+
+```
+sinovchi map -p <loyiha>                      # xarita va o'zgarish
+sinovchi map -p <loyiha> --impact lib/a.dart  # shu fayl nimaga ta'sir qiladi
+sinovchi map -p <loyiha> --export nom         # nom.sinovchi: boshqaga berish uchun (git ko'rmaydigan fayllarsiz)
+sinovchi run -p <loyiha> --changed            # faqat ta'sirlangan testlar
+```
+
+`run --changed` flutter, pytest, jest va vitest'da ishlaydi. Asos — shu turning oxirgi to'liq yugurishi; o'sha paytda yiqilgan testlar ham yuradi.
+Sozlama, manifest, resurs o'zgargan yoki bog'lanish noaniq bo'lsa — to'liq yuradi va sababini aytadi. Reliz oldidan to'liq yuriting.
+
+Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi; fayllar o'zgargan bo'lsa, yangi aniqlangan turlar qo'shiladi.
+To'liq qayta o'rganish: `sinovchi study -p <loyiha>`.
 
 ### Tashqi paketlar (`sec.deps`)
 Qulf fayllaridagi (npm, yarn, pnpm, pub, PyPI, Cargo, Go, Composer, RubyGems, NuGet, Gradle) va `pom.xml` / `build.gradle` dagi aniq
@@ -322,7 +344,7 @@ sinovchi init app-release.apk app.aab App.ipa Demo.app ./tool docker://acme/shop
 sinovchi fetch -p shop                                # git/arxiv manbalarini yangilash
 ```
 
-Git klon va ochilgan arxivlar `~/.local/share/sinovchi/sources/<loyiha>/` da turadi; manba joyiga hech narsa yozilmaydi,
+Git klon va ochilgan arxivlar `~/.local/share/sinovchi/sources/<loyiha>/` da turadi; manba joyiga `.sinovchi` dan boshqa hech narsa yozilmaydi,
 klon o'chib ketsa `run` uni qayta oladi. Manzilda login/parol bo'lsa rad etiladi (git'ning o'z sozlamasi ishlatiladi).
 Web/API host'i `allowed_hosts` ga qo'shiladi — faqat dev/test stend bering.
 Ilova (`apk`, `aab`, `ipa`, `ios-app`), binary va Docker image `[targets]` ga yoziladi. Binary va image tekshiruvlari

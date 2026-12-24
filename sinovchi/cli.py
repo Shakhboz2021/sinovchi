@@ -152,16 +152,67 @@ STATE = {"ready": "✅ hozir yuradi", "setup": "🔧 kerak", "write": "✍️ te
 
 
 def _memory_lines(m: dict) -> list:
-    at = f" ({m['commit']}" + (f", commit qilinmagan fayl: {m['dirty']}" if m["dirty"] else "") + ")" if m["commit"] else ""
-    if m["cached"]:
-        out = [f"♻️ Git o'zgarmagan{at}: avval o'rganilgani ishlatildi"]
-    elif not m["git"]:
-        out = ["Git yo'q: har safar qaytadan o'rganiladi"]
+    if not m["total"]:
+        out = []
+    elif m["cached"]:
+        out = [f"♻️ Fayllar o'zgarmagan: {m['total']} fayl .sinovchi dan olindi, qayta o'qilmadi"]
+    elif m["changed"] is not None and m["read"] < m["total"]:
+        out = [f"♻️ {m['changed']} fayl o'zgargan: {m['read']} tasi qayta o'qildi, qolgani .sinovchi dan"]
     else:
-        out = [f"Git'ga bog'landi{at}" + (f": oldingisidan beri {m['changed']} fayl o'zgargan" if m["changed"] else "")]
-    if m["git"] and m["last_run"]:
-        out.append(f"Oxirgi tekshiruv: {m['last_run']}, shundan beri kod " + ("o'zgarmagan" if m["same_since_run"] else "o'zgargan: qayta tekshiring"))
-    return out
+        out = [f"O'rganildi: {m['total']} fayl"]
+    i = m["impact"]
+    if m["last_run"]:
+        out.append(f"Oxirgi tekshiruv: {m['last_run']}" + (", shundan beri kod " + ("o'zgarmagan" if m["same_since_run"] else "o'zgargan: qayta tekshiring") if m["total"] else ""))
+    if i["changed"]:
+        out.append(f"Ta'siri: {i['changed']} o'zgargan fayl → {i['affected']} bog'liq fayl, {i['tests']} test fayli"
+                   + (f"; {i['wide']} tasining ta'siri importdan bilinmaydi" if i["wide"] else ""))
+    return out + [f"Xarita: {x}" for x in m["stores"]]
+
+
+def cmd_map(args):
+    """Xaritani ko'rsatish, bitta faylning ta'siri, bitta faylga eksport."""
+    from . import atlas, study
+    if args.file:
+        f = Path(args.file).expanduser()
+        d = atlas.read_file(f)
+        if d is None:
+            return _err(f"{f} — Sinovçi xaritasi emas")
+        if args.json:
+            print(json.dumps(d, ensure_ascii=False, indent=2))
+            return 0
+        print(f"{d.get('name')} ({d.get('kind')})" + ("" if not d.get("last_run") else f" · oxirgi tekshiruv: {d['last_run'].get('id')} — {d['last_run'].get('status')}"))
+        print("\n" + d["context"])
+        return 0
+    cfg = _cfg(args)
+    if args.impact:
+        maps = study.look(cfg)
+        for root, m in maps.items():
+            p = Path(args.impact)
+            r = p.resolve().relative_to(root).as_posix() if p.is_absolute() and p.resolve().is_relative_to(root) else p.as_posix()
+            if r in m["files"]:
+                d = atlas.impact(m["files"], {}, [r])
+                if args.json:
+                    print(json.dumps(d, ensure_ascii=False, indent=2))
+                else:
+                    print("\n".join(study.delta_md({**d, "since": r})[1:]))
+                return 0
+        return _err(f"{args.impact} — loyihada bunday fayl yo'q")
+    data, d = study.study(cfg, fresh=False)
+    text = (d / "context.md").read_text(encoding="utf-8")
+    if args.export:
+        out = Path(args.export).expanduser()
+        out = out if out.name.endswith(atlas.NAME) else out.with_name(out.name + atlas.NAME)
+        if out.is_symlink() or out.is_dir() or out.exists() and atlas.read_file(out) is None:
+            return _err(f"{out} — boshqa fayl, ustidan yozilmaydi")
+        maps = study.look(cfg)
+        for root in maps:
+            text = text.replace(str(root), ".")
+        text = text.replace(str(Path.home()), "~")
+        atlas.write_file(out, cfg.name, "source" if maps else "target", text, files={n: atlas.shared(maps[p]) for n, p in study._source_roots(cfg)})
+        print(f"Yozildi: {out}")
+        return 0
+    print(json.dumps(data["memory"], ensure_ascii=False, indent=2) if args.json else text)
+    return 0
 
 
 def cmd_study(args):
@@ -385,7 +436,7 @@ def cmd_run(args):
     if not runner.select(cfg, args.kind, args.repo):
         return _err("bajariladigan tur yo'q (konfiguratsiyada [kinds] bo'sh yoki hammasi o'chirilgan)")
     prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
-    run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog, baseline=args.baseline)
+    run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog, baseline=args.baseline, changed=getattr(args, "changed", False))
     if args.json:
         print(json.dumps({"run_dir": str(run_dir), **data}, ensure_ascii=False, indent=2))
     else:
@@ -695,6 +746,7 @@ def build_parser():
     sp.set_defaults(fn=cmd_check)
 
     sp = with_cfg(sub.add_parser("run", help="testlarni yuritish"))
+    sp.add_argument("--changed", action="store_true", help="faqat o'zgarish ta'sir qilgan testlar (flutter, pytest, jest, vitest; bilib bo'lmasa — to'liq)")
     sp.add_argument("-k", "--kind", action="append", help="faqat shu tur (bir necha marta); «=be.unit» — aynan shu yozuv, «be.unit:nom» larsiz")
     sp.add_argument("-r", "--repo", action="append", help="faqat shu repo (bir necha marta)")
     sp.add_argument("--json", action="store_true", help="natijani JSON bilan chiqarish")
@@ -766,6 +818,13 @@ def build_parser():
     sp.add_argument("--ref", help="git branch yoki tag")
     sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
     sp.set_defaults(fn=cmd_test)
+
+    sp = with_cfg(sub.add_parser("map", help=".sinovchi xaritasi: tuzilish, o'zgarish va ta'siri (hech narsa yuritilmaydi)"))
+    sp.add_argument("file", nargs="?", help="*.sinovchi fayli (bo'sh bo'lsa — loyiha, -p/-c)")
+    sp.add_argument("--impact", metavar="FAYL", help="shu fayl o'zgarsa nimaga ta'sir qiladi")
+    sp.add_argument("--export", metavar="FAYL", help="bitta *.sinovchi fayliga yozish (git ko'rmaydigan fayllarsiz)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_map)
 
     sp = with_cfg(sub.add_parser("study", help="o'rganish va nimani test qilishni taklif qilish (hech narsa yuritilmaydi)"))
     sp.add_argument("things", nargs="*", metavar="OBYEKT", help="bo'sh bo'lsa — bor loyiha (-p/-c)")

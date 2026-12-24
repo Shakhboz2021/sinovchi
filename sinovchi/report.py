@@ -34,6 +34,9 @@ def verdict(data: dict) -> tuple:
     na = [s for s in suites if s["status"] in ("not_applicable", "skipped") and s["kind"] != "regression"]
     if na:
         cond.append("bajarilmagan turlar: " + ", ".join(f"{title(s['kind'])} ({s['repo']})" for s in na))
+    part = [s for s in suites if s.get("message", "").startswith("qisman:")]
+    if part:
+        cond.append("faqat o'zgarishga bog'liq testlar yurdi: " + ", ".join(f"{title(s['kind'])} ({s['repo']})" for s in part))
     if data.get("gaps"):
         cond.append("qamrovsiz turlar: " + ", ".join(title(k) for k in data["gaps"]))
     if cond:

@@ -4,7 +4,6 @@ import subprocess
 import tomllib
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from helpers import TmpHome, git_repo
 from sinovchi import config, paths, remember, study
@@ -30,11 +29,11 @@ class RememberTest(TmpHome):
 
     def add(self, *args):
         """(chiqish matni, profile.json, fayllar o'qildimi)."""
-        with mock.patch.object(study, "scan", wraps=study.scan) as scan:
-            code, out = sh("study", *(args or (str(self.r),)))
+        code, out = sh("study", *(args or (str(self.r),)))
         self.assertEqual(code, 0, out)
         name = tomllib.loads(max(paths.projects_dir().glob("*.toml"), key=lambda f: f.stat().st_mtime).read_text())["project"]["name"]
-        return out, json.loads((study.profile_dir(name) / "profile.json").read_text()), scan.called
+        d = json.loads((study.profile_dir(name) / "profile.json").read_text())
+        return out, d, d["memory"]["read"] > 0
 
     def test_ac1_unchanged(self):
         self.assertTrue(self.add()[2])
@@ -47,7 +46,7 @@ class RememberTest(TmpHome):
         self.assertFalse(read)
         self.assertEqual(self.toml.read_text(), text)
         self.assertIn("Oldingi sozlama tiklandi", out)
-        self.assertIn("Git o'zgarmagan", out)
+        self.assertIn("Fayllar o'zgarmagan", out)
         self.assertTrue(again["memory"]["cached"])
         self.assertEqual({k: again["profile"][k] for k in ("files", "lines", "untested")}, {k: first["profile"][k] for k in ("files", "lines", "untested")})
         self.assertEqual([s["id"] for s in again["suggestions"] if s["kinds"]], [s["id"] for s in first["suggestions"] if s["kinds"]])
@@ -60,15 +59,13 @@ class RememberTest(TmpHome):
 
         def edit_again():
             (self.r / "a.py").write_text("def f(x):\n    return z\n")
-        for what, n in ((edit, 1), (edit_again, 1), (lambda: (self.r / "yangi.py").write_text("x = 1\n"), 1), (lambda: commit(self.r), 2),
+        for what, n in ((edit, 1), (edit_again, 1), (lambda: (self.r / "yangi.py").write_text("x = 1\n"), 1), (lambda: commit(self.r), 0),
                         (lambda: (self.r / "yangi.py").unlink(), 1)):
             self.toml.unlink()
             what()
-            _, d, read = self.add()
-            self.assertTrue(read)
-            self.assertFalse(d["memory"]["cached"])
-            self.assertGreaterEqual(d["memory"]["changed"], 1)
-            self.assertLessEqual(d["memory"]["changed"], n)
+            _, d, _ = self.add()
+            self.assertEqual(d["memory"]["changed"], n)              # commit fayl mazmunini o'zgartirmaydi
+            self.assertLessEqual(d["memory"]["read"], n)
             self.assertFalse(self.add()[2])
 
     def test_same_tree_other_commit(self):
@@ -108,13 +105,9 @@ class RememberTest(TmpHome):
         f = paths.project_config("oddiy")
         f.unlink()
         out, d, read = self.add(str(p))
-        self.assertTrue(read)
+        self.assertFalse(read)
         self.assertIn("Oldingi sozlama tiklandi", out)
-        self.assertEqual((d["memory"]["git"], d["memory"]["cached"]), (False, False))
-
-    def test_subfolder_is_not_cached(self):
-        (self.r / "ichki").mkdir()
-        self.assertIsNone(remember.state(self.r / "ichki"))              # u yerda .gitignore dagi fayllar ham o'qiladi
+        self.assertEqual((d["memory"]["git"], d["memory"]["cached"]), (False, True))
 
     def test_ac5_last_run(self):
         self.add()
@@ -148,6 +141,7 @@ class RememberTest(TmpHome):
         self.toml.unlink()
         import shutil
         shutil.rmtree(remember.folder("shop"))
+        shutil.rmtree(self.r / ".sinovchi")
         out, _, read = self.add()
         self.assertTrue(read)
         self.assertNotIn("tiklandi", out)
@@ -158,16 +152,16 @@ class RememberTest(TmpHome):
         self.add()
         self.add()
         self.assertEqual(subprocess.run(["git", "-C", str(self.r), "status", "--porcelain"], capture_output=True).stdout, before)
-        for f in remember.folder("shop").iterdir():
+        for f in [f for d in (remember.folder("shop"), self.r / ".sinovchi") for f in d.rglob("*") if f.is_file()]:
             self.assertNotIn("maxfiy-qiymat", f.read_text())
 
     def test_broken_memory_is_ignored(self):
         self.add()
         (remember.folder("shop") / "memory.json").write_text("{buzuq")
-        self.assertTrue(self.add()[2])
+        self.add()
         (remember.folder("shop") / "config.toml").write_text("[[[")
         self.toml.unlink()
-        self.assertTrue(self.add()[2])
+        self.assertNotIn("tiklandi", self.add()[0])
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import re
 from . import paths, results
 
 BAD = ("failed", "error")
+PARTIAL = "partial"                                      # yugurish papkasidagi belgi: `run --changed` testlarning bir qismini yuritgan
 _LINE = re.compile(r":\d+$")
 
 
@@ -44,7 +45,7 @@ def choose(project: str, current: str, explicit: str | None = None):
     if not base.is_dir():
         return None, False
     prev = sorted(d.name for d in base.iterdir()
-                  if d.is_dir() and d.name < current and (d / "results.json").is_file())
+                  if d.is_dir() and d.name < current and (d / "results.json").is_file() and not (d / PARTIAL).exists())
     return (prev[-1], False) if prev else (None, False)
 
 
@@ -116,6 +117,8 @@ def regression(project: str, cur: dict, explicit: str | None = None) -> tuple:
         suite.status, suite.message = "error", f"baza o'qilmadi ({rid}): {e}"
         return info, suite
     diff = compare(cur, base)
+    if (paths.runs_dir(project) / cur["run_id"] / PARTIAL).exists():
+        diff["removed_tests"] = 0                        # yurmagan test — yo'qolgan emas
     info.update(diff)
     if not diff["compared_suites"]:
         suite.status = "not_applicable"

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from . import plugins
 
-_SKIP_DIRS = {".git", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods"}
+_SKIP_DIRS = {".git", ".sinovchi", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods"}
 
 
 def _matches(repo: Path, markers) -> bool:

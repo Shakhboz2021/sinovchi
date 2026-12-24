@@ -1,4 +1,4 @@
-"""Konfiguratsiya va natijalar papkalari. Hammasi foydalanuvchi papkasida — tekshirilayotgan repo ichida emas."""
+"""Konfiguratsiya va natijalar papkalari. Hammasi foydalanuvchi papkasida; tekshirilayotgan loyihada faqat `.sinovchi` (atlas.py)."""
 import os
 from pathlib import Path
 

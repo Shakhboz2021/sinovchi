@@ -29,7 +29,7 @@ ZIP_LIMIT = 300 * 1024 ** 2
 BIG = 50 * 1024 ** 2
 MAX_CASES = 200
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "build", "target", "dist", ".dart_tool", ".gradle", ".idea", "Pods",
-             "__pycache__", ".venv", "venv", ".build", "DerivedData", ".next", ".tox", ".mypy_cache", ".ruff_cache"}
+             "__pycache__", ".sinovchi", ".venv", "venv", ".build", "DerivedData", ".next", ".tox", ".mypy_cache", ".ruff_cache"}
 SAMPLE_DIR = re.compile(r"(^|/)[^/]*\b_*(tests?|specs?|fixtures?|mocks?|examples?|samples?|testdata|docs?)_*\b[^/]*/", re.I)
 SAMPLE_FILE = re.compile(r"(^|[/_.-])(tests?|spec|fixtures?|mocks?|example|sample)[_.-][^/]*$|[_.-](tests?|spec|example|sample)\.[^/]*$", re.I)
 ZIP_EXT = {".zip", ".jar", ".war", ".ear", ".aar", ".apk", ".aab", ".ipa", ".whl", ".docx", ".xlsx", ".pptx", ".epub"}
