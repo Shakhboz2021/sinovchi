@@ -137,8 +137,31 @@ def parse_log(text: str, repo: Path) -> list:
     out = [cases[k] for k in order]
     if open_ and open_ not in cases:                     # ilova test o'rtasida yiqilgan
         out.append(Case(name=open_[1], classname=open_[0], status="error", message="test tugamadi: ilova yiqilgan yoki to'xtatilgan"))
-    if not out:
-        errs = list(dict.fromkeys(x.strip() for x in text.splitlines() if re.search(r"\berror:", x)))
-        if errs:
-            out.append(Case(name="yig'ish", status="error", message=redact("\n".join(errs[:10]))[:MSG_LIMIT]))
+    return out or _build(text, repo)
+
+
+ENV = "muhit"                        # classname: kod emas, kompyuter sozlamasi — run.py uni testlarga qo'shmaydi
+_COMPILE = re.compile(r"^(?P<file>/[^:]+):(?P<line>\d+)(?::\d+)?: (?:fatal )?error: (?P<msg>.*)$")
+_TROUBLE = ((re.compile(r"missing Metal Toolchain"), "Xcode'ning Metal komponenti o'rnatilmagan — `xcodebuild -downloadComponent MetalToolchain`"),
+            (re.compile(r"Failed to clone repository ([^\s]+?):?\s*$"), "paket yuklab olinmadi: {0} — login, kirish huquqi yoki tarmoqni tekshiring"),
+            (re.compile(r"No space left on device"), "diskda joy qolmagan"))
+
+
+def _build(text: str, repo: Path) -> list:
+    """Test yurmagan: koddagi xato (fayl va qatori bilan) va kompyuter sozlamasi alohida."""
+    code, env, rest = {}, {}, {}
+    for line in text.splitlines():
+        m = _COMPILE.match(line)
+        if m:
+            code.setdefault(f"{rel_path(m['file'], repo)}:{m['line']}", {})[m["msg"]] = 1
+            continue
+        hit = next(((s, m) for rx, s in _TROUBLE for m in [rx.search(line)] if m), None)
+        if hit:
+            env[hit[0].format(*hit[1].groups())] = 1
+        elif re.match(r"^(?:xcodebuild: )?error: ", line.strip()):
+            rest[line.strip()] = 1
+    out = [Case(name=f"yig'ilmadi: {at}", status="failed", message=redact("\n".join(msgs))[:MSG_LIMIT]) for at, msgs in list(code.items())[:50]]
+    out += [Case(name=x, classname=ENV, status="error") for x in env]
+    if not out and rest:
+        out.append(Case(name="yig'ish", status="error", message=redact("\n".join(list(rest)[:10]))[:MSG_LIMIT]))
     return out

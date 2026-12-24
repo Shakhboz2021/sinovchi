@@ -155,8 +155,32 @@ class LogTest(unittest.TestCase):
         got = xcode.parse_log("Test Case '-[A.B testX]' started.\nRestarting after unexpected exit\n", Path("/r"))
         self.assertEqual([(c.name, c.status) for c in got], [("testX", "error")])
         got = xcode.parse_log("/r/A.swift:3:5: error: cannot find 'x' in scope\n** TEST FAILED **\n", Path("/r"))
-        self.assertEqual([(c.name, c.status) for c in got], [("yig'ish", "error")])
+        self.assertEqual([(c.name, c.status) for c in got], [("yig'ilmadi: A.swift:3", "failed")])
         self.assertIn("cannot find", got[0].message)
+        got = xcode.parse_log("xcodebuild: error: noma'lum sabab\n", Path("/r"))
+        self.assertEqual([(c.name, c.status) for c in got], [("yig'ish", "error")])
+
+
+class TroubleTest(TmpHome):
+    METAL = "error: error: cannot execute tool 'metal' due to missing Metal Toolchain; use: xcodebuild -downloadComponent MetalToolchain"
+    CLONE = "  Failed to clone repository https://git.example.invalid/a/kit:"
+
+    def attempt(self, *lines):
+        code = "import sys; print(sys.argv[1]); sys.exit(65)"
+        cfg = mock.Mock(repos={"r": mock.Mock(path=self.tmp)})
+        k = config.KindConf(id="mob.unit", repo="r", parser="xcodebuild", cmd=[sys.executable, "-c", code, "\n".join(lines)])
+        return run._attempt(cfg, k, self.tmp, {})
+
+    def test_computer_setup_is_not_a_failed_test(self):
+        s = self.attempt(self.METAL, self.CLONE, self.CLONE)
+        self.assertEqual((s.status, s.cases), ("error", []))
+        self.assertIn("-downloadComponent MetalToolchain", s.message)
+        self.assertEqual(s.message.count("https://git.example.invalid/a/kit — login"), 1)
+
+    def test_code_error_is_named_next_to_setup(self):
+        s = self.attempt(self.METAL, f"{self.tmp}/T/A.swift:10:63: error: extra argument 'columns' in call", "|   `- error: extra argument 'columns' in call")
+        self.assertEqual((s.status, [(c.name, c.status) for c in s.cases]), ("failed", [("yig'ilmadi: T/A.swift:10", "failed")]))
+        self.assertIn("Metal", s.message)
 
 
 if __name__ == "__main__":

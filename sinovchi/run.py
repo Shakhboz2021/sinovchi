@@ -335,6 +335,10 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
                 problems.append(f"parser {k.parser} (post): {type(e).__name__}: {e}")
         if produces == "findings" and parsed_any:
             cases, static_msg = static.to_cases(findings, k.fail_on)
+    env = [c.name for c in cases if c.classname == xcode.ENV and k.parser == "xcodebuild"]
+    if env:                                              # kompyuter sozlamasi: yiqilgan test emas, bajarilmagan tekshiruv
+        cases = [c for c in cases if c.classname != xcode.ENV]
+        problems += [redact(x) for x in env]
     suite.cases = cases
 
     if err:
@@ -344,6 +348,8 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.cases = [results.Case(name=suite.cmd or k.id, status=st, duration=suite.duration,
                                     message="" if code == 0 else f"chiqish kodi {code} (log: {suite.log})")]
         suite.status = st
+    elif env and not cases:
+        suite.status, suite.message = "error", "; ".join(problems)
     elif not cases:
         suite.status = "error"
         what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
