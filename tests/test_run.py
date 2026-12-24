@@ -2,6 +2,7 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -131,17 +132,23 @@ class RunTest(TmpHome):
         self.assertEqual([k.id for k in runner.select(cfg, kinds=["be.integration"])], ["be.integration"])
 
     def test_parallel_repos(self):
+        """Ikki repo'ning ishi bir-birini kutadi: ketma-ket yursa, birinchisi hech qachon tugamaydi. Mashina tezligiga bog'liq emas."""
         repo2 = git_repo(self.tmp / "repo2")
-        cfg = config.parse({
-            "project": {"name": "demo"},
-            "repos": {"be": {"path": str(self.repo)}, "app": {"path": str(repo2)}},
-            "kinds": {"be.unit": report_kind("--passed", "1", "--sleep", "1"),
-                      "mob.unit": {"repo": "app", "cmd": [PY, FAKE, "--sleep", "1"]}},
-        })
-        t0 = time.time()
-        _, _, data = runner.run(cfg)
-        self.assertLess(time.time() - t0, 1.9)
-        self.assertEqual([s["kind"] for s in data["suites"]], ["be.unit", "mob.unit", "regression"])
+        meet = ("import sys, time, pathlib\nd, me, other = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]\n(d / me).touch()\n"
+                "end = time.time() + float(sys.argv[4])\nwhile not (d / other).exists():\n    if time.time() > end: sys.exit(1)\n    time.sleep(0.05)\n")
+
+        def go(second, wait):
+            d = Path(tempfile.mkdtemp(dir=self.tmp))
+            cfg = config.parse({
+                "project": {"name": "demo"},
+                "repos": {"be": {"path": str(self.repo)}, "app": {"path": str(repo2)}},
+                "kinds": {"be.unit": {"repo": "be", "cmd": [PY, "-c", meet, str(d), "a", "b", str(wait)]},
+                          "mob.unit": {"repo": second, "cmd": [PY, "-c", meet, str(d), "b", "a", str(wait)]}},
+            })
+            return {s["kind"]: s["status"] for s in runner.run(cfg)[2]["suites"]}
+        got = go("app", 90)
+        self.assertEqual((list(got)[:2], got["be.unit"], got["mob.unit"]), (["be.unit", "mob.unit"], "passed", "passed"))
+        self.assertNotEqual(go("be", 0.3)["be.unit"], "passed")            # bitta repo ichida — ketma-ket
 
     def test_clean_keeps_newest(self):
         cfg = make_cfg(self.repo, {"be.static": {"repo": "be", "cmd": [PY, FAKE]}})
