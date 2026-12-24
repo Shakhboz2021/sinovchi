@@ -5,9 +5,10 @@ boshqa turlarni «o'chirilgan» deb ko'rsatmaydi. Statik topilmalarda qator raqa
 """
 import re
 
-from . import paths, results
+from . import paths, results, standards
 
 BAD = ("failed", "error")
+IDLE = ("skipped", "not_applicable")                     # test bor, lekin yurmadi
 PARTIAL = "partial"                                      # yugurish papkasidagi belgi: `run --changed` testlarning bir qismini yuritgan
 _LINE = re.compile(r":\d+$")
 
@@ -57,7 +58,8 @@ def _cases(data: dict) -> dict:
             continue
         for c in s.get("cases", []):
             key = (s["kind"], s["repo"], c.get("classname", ""), _LINE.sub("", c["name"]))
-            out.setdefault(key, []).append("dismissed" if c.get("dismissed") else c["status"])
+            st = "dismissed" if c.get("dismissed") else "warning" if standards.is_warning(s["kind"], c) else c["status"]
+            out.setdefault(key, []).append(st)
     return out
 
 
@@ -72,12 +74,13 @@ def label(key: tuple) -> str:
 
 def compare(cur: dict, base: dict) -> dict:
     """Topilma («qoida @ joy») tuzatilsa ro'yxatdan yo'qoladi — tekshiruv bajarilgan bo'lsa bu «tuzaldi».
-    Oddiy test esa yo'qolsa tuzalgan emas, o'chirilgan. «Xato emas» deb yopilgani ham tuzalgan emas."""
+    Oddiy test esa yo'qolsa tuzalgan emas, o'chirilgan. «Xato emas» deb yopilgani ham tuzalgan emas.
+    Oldin yurgan test endi o'tkazib yuborilsa — `stopped`: hech narsa isbotlanmadi, tuzalgan ham emas."""
     common = _pairs(cur) & _pairs(base)
     a = {k: v for k, v in _cases(base).items() if k[:2] in common}
     b = {k: v for k, v in _cases(cur).items() if k[:2] in common}
     ran = {(s["kind"], s["repo"]) for s in cur.get("suites", []) if s.get("status") not in ("error", "not_applicable")}
-    new_fail, fixed, still = [], [], []
+    new_fail, fixed, still, stopped = [], [], [], []
     for k in sorted(set(a) | set(b)):
         was, now = sum(v in BAD for v in a.get(k, [])), sum(v in BAD for v in b.get(k, []))
         if " @ " in k[3]:
@@ -87,6 +90,8 @@ def compare(cur: dict, base: dict) -> dict:
             still += [k] * min(was, now)
         elif now:
             (still if was else new_fail).append(k)
+        elif k in a and k in b and all(v in IDLE for v in b[k]) and not all(v in IDLE for v in a[k]):
+            stopped.append(k)
         elif was and k in b:
             fixed.append(k)
     flaky = sorted(k for k, v in b.items() if "flaky" in v)
@@ -96,6 +101,7 @@ def compare(cur: dict, base: dict) -> dict:
         "fixed": [label(k) for k in fixed],
         "still_failing": [label(k) for k in still],
         "flaky": [label(k) for k in flaky],
+        "stopped": [label(k) for k in stopped],
         "new_tests": len(tests_b - tests_a),
         "removed_tests": len(tests_a - tests_b),
         "compared_suites": len(common),
@@ -130,5 +136,6 @@ def regression(project: str, cur: dict, explicit: str | None = None) -> tuple:
     suite.status = results.suite_status(suite.cases)
     suite.message = (f"baza {rid}{' (qadalgan)' if is_pinned else ''}: yangi yiqilgan {len(diff['new_failures'])}, "
                      f"tuzalgan {len(diff['fixed'])}, hali yiqilgan {len(diff['still_failing'])}, "
-                     f"flaky {len(diff['flaky'])}, yangi test {diff['new_tests']}, yo'qolgan {diff['removed_tests']}")
+                     f"flaky {len(diff['flaky'])}, yangi test {diff['new_tests']}, yo'qolgan {diff['removed_tests']}"
+                     + (f", endi yurmagan {len(diff['stopped'])}" if diff["stopped"] else ""))
     return info, suite

@@ -516,7 +516,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
             elif _langs(k) and s.status not in ("error", "not_applicable") and k.repo in cfg.repos:
                 full[k.id] = _full_record(k, s, cfg.repos[k.repo].path)
             if progress:
-                progress(f"  {k.id} ({k.repo or 'hammasi'}): {s.status}")
+                progress(f"  {k.id} ({k.repo or 'hammasi'}): {dismiss.status(cfg.name, s)}")
             out.append(s)
         return out
 

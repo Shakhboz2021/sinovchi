@@ -132,6 +132,10 @@
         "flaky": {
           "type": "integer",
           "minimum": 0
+        },
+        "dismissed": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

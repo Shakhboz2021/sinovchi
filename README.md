@@ -96,6 +96,7 @@ bin/sinovchi baseline -p demo set latest  # joriy holatni baza qilib qadash (cle
 bin/sinovchi baseline -p demo clear
 ```
 Statik topilma («qoida @ fayl:qator») yo'qolsa va tekshiruv bajarilgan bo'lsa — tuzalgan hisoblanadi. Oddiy test yo'qolsa — o'chirilgan.
+Oldin yurgan test endi o'tkazib yuborilsa — «endi yurmagan»: tuzalgan hisoblanmaydi va xulosa «Shartli» bo'ladi.
 
 ### Bu xato emas
 Noto'g'ri topilma sababi bilan yopiladi: chiqarishni to'smaydi, keyingi yugurishlarda ham yopiq turadi, hisobotda sababi ko'rinadi.

@@ -4,6 +4,7 @@ Belgilar loyiha konfiguratsiyasi yonida (`<nom>.dismissed.json`) — tekshirilay
 «qoida @ joy» ko'rinishidagi topilmalar yopiladi, yiqilgan test yopilmaydi. Bitta belgi bitta topilmaga ketadi va xabari
 aynan mos bo'lishi kerak: ortiqcha yoki o'zgargan topilma yana ko'rinadi. Qator raqami hisobga olinmaydi.
 """
+import copy
 import json
 import os
 import re
@@ -14,7 +15,7 @@ from .redact import redact
 
 BAD = ("failed", "error")
 _LINE = re.compile(r":\d+$")
-_NOTE = re.compile(r"(?:; )?xato emas deb yopilgan: \d+$")
+_NOTE = re.compile(r"(?:; )?xato emas deb yopilgan: \d+(?:, ochiq qolgan xato: \d+)?$")
 
 
 def path(project: str):
@@ -78,11 +79,18 @@ def apply(project: str, suites: list) -> int:
     for s, before in zip(suites, reopened):
         closed = sum(1 for c in s.cases if c.dismissed)
         if closed:
-            s.message += ("; " if s.message else "") + f"xato emas deb yopilgan: {closed}"
+            s.message += ("; " if s.message else "") + f"xato emas deb yopilgan: {closed}, ochiq qolgan xato: {sum(c.status in BAD for c in s.cases)}"
         # «error» suite (buyruq yoki repo xatosi) belgilar bilan yopilmaydi
         if before and s.status == "failed" and not any(c.status in BAD for c in s.cases):
             s.status = "passed"
     return len(used)
+
+
+def status(project: str, suite) -> str:
+    """Belgilar qo'llangandagi holat — jurnal uchun, suite o'zgarmaydi."""
+    s = copy.deepcopy(suite)
+    apply(project, [s])
+    return s.status
 
 
 def _match(data: dict, name: str, kind: str | None, repo: str | None) -> list:

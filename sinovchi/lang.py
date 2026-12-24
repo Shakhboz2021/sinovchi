@@ -83,6 +83,7 @@ T = {   # kalit → (uz, ru, en)
     "p.prev": ("Oldingi tekshiruvga nisbatan", "По сравнению с прошлой проверкой", "Compared with the previous check"),
     "p.prev.n": ("Tuzaldi: {fixed}, yangi muammo: {new}, hali turibdi: {still}.", "Исправлено: {fixed}, новых проблем: {new}, осталось: {still}.",
                  "Fixed: {fixed}, new problems: {new}, still there: {still}."),
+    "p.prev.stop": ("Oldin yurgan, bu safar yurmagan testlar", "Раньше выполнялись, в этот раз нет", "Ran before, did not run this time"),
     "p.prev.new": ("Yangi muammolar", "Новые проблемы", "New problems"),
     "p.off": ("Xato emas deb belgilangan", "Отмечено как не ошибка", "Marked as not a problem"), "p.off.why": ("Sababi", "Причина", "Reason"),
     "p.ref": ("Standart", "Стандарт", "Standard"), "p.std": ("Standartlar bo'yicha", "По стандартам", "Against the standards"),

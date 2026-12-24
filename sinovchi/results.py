@@ -60,6 +60,9 @@ class Run:
                 s["cases"] += 1
                 if c.status in s:
                     s[c.status] += 1
+        closed = sum(1 for su in own for c in su.cases if c.dismissed)
+        if closed:
+            s["dismissed"] = closed
         return s
 
     def status(self) -> str:

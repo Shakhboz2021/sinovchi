@@ -425,7 +425,7 @@ def _summary_lines(data: dict) -> list:
     lines = [f"{data['project']} · {data['run_id']} · {ICON.get(data['status'], '')} {data['status']} · "
              f"{data['duration']:.1f} s",
              f"testlar: {s['cases']} | ✅ {s['passed']} | ❌ {s['failed']} | ⚠️ {s['error']} | "
-             f"⏭ {s['skipped']} | 🔁 {s['flaky']}", ""]
+             f"⏭ {s['skipped']} | 🔁 {s['flaky']}" + (f" | xato emas: {s['dismissed']}" if s.get("dismissed") else ""), ""]
     for su in data["suites"]:
         n = len(su["cases"])
         ok = sum(1 for c in su["cases"] if c["status"] in ("passed", "flaky"))
@@ -588,7 +588,7 @@ def cmd_diff(args):
     diff = baseline.compare(db, da)
     print(f"{a} → {b}  (solishtirilgan tur×repo: {diff['compared_suites']})")
     for key, head in (("new_failures", "❌ yangi yiqilgan"), ("fixed", "✅ tuzalgan"),
-                      ("still_failing", "⏳ hali yiqilgan"), ("flaky", "🔁 beqaror")):
+                      ("still_failing", "⏳ hali yiqilgan"), ("flaky", "🔁 beqaror"), ("stopped", "⏭ endi yurmagan")):
         print(f"{head}: {len(diff[key])}")
         for x in diff[key][:50]:
             print(f"   {x}")

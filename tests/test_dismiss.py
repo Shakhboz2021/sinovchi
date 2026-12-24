@@ -30,6 +30,28 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((len(d["fixed"]), d["removed_tests"]), (1, 1))     # ok tuzaldi, yiqilgan o'chirildi
 
 
+    def test_test_that_stopped_running(self):
+        for before in ("passed", "failed"):
+            d = baseline.compare(data(["brauzer"], "skipped", "be.unit", "passed"), data(["brauzer"], before, "be.unit"))
+            self.assertEqual((d["fixed"], d["stopped"]), ([], ["be.unit · _all · brauzer"]), before)
+        same = data(["brauzer"], "skipped", "be.unit", "passed")
+        self.assertEqual(baseline.compare(same, same)["stopped"], [])
+        # xatodan ogohlantirishga tushgan topilma — yurmagan test emas
+        self.assertEqual(baseline.compare(data(["tls @ a.py:1"], "skipped"), data(["tls @ a.py:1"]))["stopped"], [])
+        self.assertEqual(baseline.compare(data(["RFC 8996 eski TLS"], "skipped", "api.rfc"), data(["RFC 8996 eski TLS"], "passed", "api.rfc"))["stopped"], [])
+
+    def test_stopped_test_changes_verdict(self):
+        d = {**data(["brauzer"], "skipped", "be.unit", "passed"), "regression": {"stopped": ["be.unit · _all · brauzer"]}}
+        level, _, why = report.verdict(d)
+        self.assertEqual(level, "conditional")
+        self.assertIn("brauzer", why[0])
+        d["regression"].update(baseline="r1", fixed=[], new_failures=[], still_failing=[])
+        for lang, word in (("uz", "bu safar yurmagan"), ("ru", "в этот раз нет"), ("en", "did not run this time")):
+            page = "".join(handoff._since(d, lang))
+            self.assertIn(word, page)
+            self.assertIn("brauzer", page)
+
+
 class DismissTest(TmpHome):
     def setUp(self):
         super().setUp()
@@ -75,15 +97,21 @@ class DismissTest(TmpHome):
         self.assertEqual(self.cli("dismiss", first, "--reason", "shu ham")[0], 0)
         d, now = self.last()
         self.assertNotEqual(report.verdict(now)[0], "no")
-        self.assertEqual(now["summary"]["failed"], 0)
+        s = now["summary"]
+        self.assertEqual((s["failed"], s["dismissed"]), (0, 2))
+        self.assertEqual(s["cases"], sum(s[k] for k in ("passed", "failed", "skipped", "error", "flaky", "dismissed")))
         self.assertEqual(results.check(now), [])
-        self.assertTrue(now["suites"][0]["message"].endswith("xato emas deb yopilgan: 2"), now["suites"][0]["message"])
+        self.assertTrue(now["suites"][0]["message"].endswith("xato emas deb yopilgan: 2, ochiq qolgan xato: 0"), now["suites"][0]["message"])
         for lang, word in (("uz", "Xato emas"), ("ru", "не ошибка"), ("en", "not a problem")):
             page = (d / f"summary.{lang}.html").read_text(encoding="utf-8")
             self.assertIn(word, page)
             self.assertIn("ichki sinov stendi &lt;b&gt;", page)
         self.assertIn("Marked as not a problem (2)", (d / "fix.md").read_text(encoding="utf-8"))
         self.assertIn("ichki sinov stendi", self.cli("dismiss")[1])
+
+        log = self.cli("run")[1]
+        self.assertIn("sec.sast (hammasi): passed", log)     # jurnal ham yopilganini biladi
+        self.assertIn("xato emas: 2", log)
 
         # keyingi yugurishda, qatorlar siljiganda ham amal qiladi va «tuzaldi» emas
         (self.repo / "a.py").write_text("\n\n" + (self.repo / "a.py").read_text())

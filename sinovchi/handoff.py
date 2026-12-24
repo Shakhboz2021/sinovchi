@@ -112,16 +112,19 @@ def _since(data: dict, lang: str) -> list:
     if not reg.get("baseline") or "fixed" not in reg:
         return []
     new = reg["new_failures"]
+    stopped = reg.get("stopped") or []
     P = [f"<h2>{_e(tr('p.prev', lang))}</h2><p>"
          + _e(tr("p.prev.n", lang, fixed=len(reg["fixed"]), new=len(new), still=len(reg["still_failing"]))) + "</p>"]
-    if new:
+    for names, head in ((new, "p.prev.new"), (stopped, "p.prev.stop")):
+        if not names:
+            continue
         rows = []
-        for x in new[:MAX_PLACES]:
+        for x in names[:MAX_PLACES]:
             kind, _, name = x.split(" · ", 2)
             rows.append(f"<li>{_e(kind_title(kind, lang))}: <code>{_e(split_name(name)[1])}</code></li>")
-        P.append(f"<p class=mut>{_e(tr('p.prev.new', lang))}:</p><ul>{''.join(rows)}</ul>")
-        if len(new) > MAX_PLACES:
-            P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(new) - MAX_PLACES))}</p>")
+        P.append(f"<p class=mut>{_e(tr(head, lang))}:</p><ul>{''.join(rows)}</ul>")
+        if len(names) > MAX_PLACES:
+            P.append(f"<p class=mut>{_e(tr('p.moreplaces', lang, n=len(names) - MAX_PLACES))}</p>")
     return P
 
 

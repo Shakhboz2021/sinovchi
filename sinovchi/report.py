@@ -37,6 +37,9 @@ def verdict(data: dict) -> tuple:
           and not (s["status"] == "not_applicable" and s["kind"] in IF_PRESENT)]
     if na:
         cond.append("bajarilmagan turlar: " + ", ".join(f"{title(s['kind'])} ({s['repo']})" for s in na))
+    stopped = (data.get("regression") or {}).get("stopped") or []
+    if stopped:
+        cond.append(f"oldin yurgan, bu safar yurmagan testlar: {len(stopped)} ta — " + ", ".join(stopped[:3]) + (" …" if len(stopped) > 3 else ""))
     part = [s for s in suites if s.get("message", "").startswith("qisman:")]
     if part:
         cond.append("faqat o'zgarishga bog'liq testlar yurdi: " + ", ".join(f"{title(s['kind'])} ({s['repo']})" for s in part))
@@ -85,7 +88,8 @@ def markdown(data: dict) -> str:
          f"## Chiqarish mumkinmi: {text}"]
     L += [f"- {r}" for r in reasons]
     L += ["- Qo'lda QA: ⏳ ko'rib chiqish kerak (hisobotni ko'rib, boshqaruvchi tasdiqlaydi)", "",
-          f"Testlar: {s['cases']} · ✅ {s['passed']} · ❌ {s['failed']} · ⚠️ {s['error']} · ⏭ {s['skipped']} · 🔁 {s['flaky']}",
+          f"Testlar: {s['cases']} · ✅ {s['passed']} · ❌ {s['failed']} · ⚠️ {s['error']} · ⏭ {s['skipped']} · 🔁 {s['flaky']}"
+          + (f" · xato emas: {s['dismissed']}" if s.get("dismissed") else ""),
           "", "## Turlar", "", "| Tur | Repo | Natija | O'tdi | Izoh |", "|---|---|---|---|---|"]
     for su in data["suites"]:
         ok, n = _counts(su)
@@ -98,7 +102,7 @@ def markdown(data: dict) -> str:
     else:
         L.append(f"Baza: `{reg['baseline']}`{' (qadalgan)' if reg.get('pinned') else ''}")
         for key, head in (("new_failures", "Yangi yiqilganlar"), ("fixed", "Tuzalganlar"),
-                          ("still_failing", "Hali yiqilganlar"), ("flaky", "Beqarorlar")):
+                          ("still_failing", "Hali yiqilganlar"), ("flaky", "Beqarorlar"), ("stopped", "Endi yurmaganlar")):
             items = reg.get(key) or []
             L.append(f"- {head}: {len(items)}")
             L += [f"  - {x}" for x in items[:30]]
@@ -170,8 +174,9 @@ def html_page(data: dict, videos=()) -> str:
         P.append(f"<p class=\"muted\">Video: {_e(video)}</p><video src=\"{_e(video)}\" controls playsinline preload=\"metadata\" style=\"max-width:100%\"></video>")
     P.append("<div class=\"stats\">")
     for k, lab in (("cases", "testlar"), ("passed", "✅ o'tdi"), ("failed", "❌ yiqildi"), ("error", "⚠️ xato"),
-                   ("skipped", "⏭ o'tkazildi"), ("flaky", "🔁 beqaror")):
-        P.append(f"<div class=\"stat\">{lab}: <b>{s[k]}</b></div>")
+                   ("skipped", "⏭ o'tkazildi"), ("flaky", "🔁 beqaror"), ("dismissed", "xato emas")):
+        if k in s:
+            P.append(f"<div class=\"stat\">{lab}: <b>{s[k]}</b></div>")
     P += ["</div><h2>Turlar</h2><div class=\"tbl\"><table><tr><th>Tur</th><th>Repo</th><th>Natija</th>"
           "<th>O'tdi</th><th>Izoh</th></tr>"]
     for su in data["suites"]:
@@ -189,7 +194,7 @@ def html_page(data: dict, videos=()) -> str:
         P.append(f"<p>Baza: {_e(reg['baseline'])}{' (qadalgan)' if reg.get('pinned') else ''} · yangi testlar "
                  f"{reg.get('new_tests', 0)}, yo'qolgan {reg.get('removed_tests', 0)}</p>")
         for key, head in (("new_failures", "Yangi yiqilganlar"), ("fixed", "Tuzalganlar"),
-                          ("still_failing", "Hali yiqilganlar"), ("flaky", "Beqarorlar")):
+                          ("still_failing", "Hali yiqilganlar"), ("flaky", "Beqarorlar"), ("stopped", "Endi yurmaganlar")):
             items = reg.get(key) or []
             P.append(f"<details{' open' if key == 'new_failures' and items else ''}><summary>{head}: {len(items)}</summary>"
                      + ("<ul>" + "".join(f"<li>{_e(x)}</li>" for x in items[:100]) + "</ul>" if items else "")
