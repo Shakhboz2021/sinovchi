@@ -511,6 +511,10 @@ def check_coverage(ctx):
                 if p.is_absolute():
                     continue
             files[f] = v
+        bad = [c for c in s.cases if c.status in ("failed", "error")]
+        if bad:
+            cases.append(Case(name=f"{k.id}: o'lchov paytida testlar yiqildi", status="failed", message=redact(
+                f"{len(bad)} ta: " + ", ".join(c.name for c in bad[:10]) + ". Foiz haqiqiysidan kam chiqishi mumkin.")[:MSG_LIMIT]))
         g = atlas.look(repo)["files"]
         graph = atlas.Graph(g)
         known = {f: v for f, v in files.items() if not graph.is_test(f) and v[1] and not re.search(r"(^|/)(?:node_modules|\.build|build|\.venv|venv)/", f)}
@@ -534,7 +538,8 @@ def check_coverage(ctx):
                 weak.append((br, f, a, b))
         for br, f, a, b in sorted(weak, key=lambda x: (-x[0], x[1]))[:40]:
             cases.append(Case(name=redact(f"kam-sinalgan @ {k.repo + '/' if len(kinds) > 1 else ''}{f}"), status="skipped",
-                              message=f"{a}/{b} qator ({100 * a / b:.0f}%), {br} shart"))
+                              message=f"{a}/{b} qator ({100 * a / b:.0f}%), {br} shart"
+                              + ("" if a else ". Testlar uni alohida jarayonda yuritsa, o'lchovda ko'rinmaydi")))
         if absent:                                          # vosita ko'rsatmagani «yurmadi» degani emas
             notes.append(f"{k.id}: {absent} ta murakkab fayl qamrov hisobotiga kirmagan (vosita ularni ko'rmadi yoki testlar yuklamadi)")
         if len(weak) > 40:

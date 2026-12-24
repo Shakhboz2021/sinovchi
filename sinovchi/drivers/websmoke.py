@@ -135,7 +135,7 @@ def analyse(views: list, url: str, shots: dict) -> list:
 
 
 def check(ctx) -> dict:
-    from .accept import browser_proxy, playwright_module
+    from .accept import browser_env, browser_proxy, browser_trouble, playwright_module
     web = getattr(ctx.config, "web", None)
     if not web:
         return {"status": "error", "message": "[web] base_url sozlanmagan"}
@@ -157,9 +157,9 @@ def check(ctx) -> dict:
                                                         "proxy": browser_proxy(web.base_url)}),
                                            encoding="utf-8")
         p = subprocess.run([node, f"{t}/run.js", f"{t}/spec.json"], capture_output=True, text=True, timeout=180, cwd=t,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, env=browser_env(module))
     if p.returncode != 0:
-        return {"status": "error", "message": "brauzer ishga tushmadi: " + p.stderr.strip()[-300:]}
+        return {"status": "error", "message": browser_trouble(p.stderr)}
     got = json.loads(p.stdout)
     cases = analyse(got, web.base_url, {v["name"]: f"media/web/{v['name']}.png" for v in views})
     more, seen, ask = wcag(got)

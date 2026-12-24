@@ -156,6 +156,14 @@ class CoverageTest(QualityCase):
         self.assertEqual(quality.read_python({str(r / "calc.py"): [1, 4, 5, 7, 10, 11]}, r)["calc.py"], (6, 7))       # 6-qator yurmagan
         self.assertEqual(sorted(p.name for p in r.iterdir()), [".git", ".gitignore", ".sinovchi", "README.md", "branchy.py", "calc.py", "tests"])
 
+    @unittest.skipUnless(sys.version_info >= (3, 12), "sys.monitoring")
+    def test_failing_tests_are_not_hidden(self):
+        """Test yiqilgan bo'lsa foiz ishonchsiz: qamrov «o'tdi» demaydi."""
+        self.project({"calc.py": CALC, "tests/test_calc.py": WEAK + "\n    def test_yomon(self):\n        self.fail('x')\n"}, "test.coverage")
+        s, cases = self.go("test.coverage")
+        self.assertEqual(s["status"], "failed", s)
+        self.assertIn("test_yomon", cases["be.unit: o'lchov paytida testlar yiqildi"]["message"])
+
     def test_readers(self):
         self.assertEqual(quality.read_lcov("SF:lib/a.dart\nDA:1,3\nDA:2,0\nend_of_record\n"), {"lib/a.dart": (1, 2)})
         self.assertEqual(quality.read_summary({"total": {}, "/r/a.ts": {"lines": {"total": 4, "covered": 3}}}), {"/r/a.ts": (3, 4)})

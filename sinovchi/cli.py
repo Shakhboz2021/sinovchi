@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import re
 import sys
 import tomllib
@@ -543,12 +544,13 @@ def cmd_tools(args):
     if not npm:
         return _err("npm topilmadi (Node.js kerak)")
     d = accept.tools_dir()
-    d.mkdir(parents=True, exist_ok=True)
+    (d / "browsers").mkdir(parents=True, exist_ok=True)
+    env = {"PLAYWRIGHT_BROWSERS_PATH": str(d / "browsers"), **os.environ}
     print(f"Playwright o'rnatiladi: {d} (loyiha repo'lariga tegilmaydi; internetdan yuklanadi)")
     for cmd in ([npm, "install", "--prefix", str(d), "--no-audit", "--no-fund", "playwright@1", "axe-core@4"],
                 [str(d / "node_modules" / ".bin" / "playwright"), "install", "chromium"]):
         print("$ " + " ".join(cmd))
-        if subprocess.run(cmd, cwd=d).returncode != 0:
+        if subprocess.run(cmd, cwd=d, env=env).returncode != 0:
             return _err("o'rnatish muvaffaqiyatsiz")
     print("Tayyor.")
     return 0

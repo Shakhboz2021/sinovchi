@@ -271,7 +271,11 @@ def _run(cmd, what, **kw):
     except subprocess.TimeoutExpired:
         raise VideoError(f"{what}: vaqt tugadi") from None
     if p.returncode != 0:
-        raise VideoError(f"{what}: {(p.stderr.strip() or p.stdout.strip())[-400:]}")
+        text = p.stderr.strip() or p.stdout.strip()
+        if "Executable doesn't exist" in text:
+            from .drivers.accept import browser_trouble
+            raise VideoError(f"{what}: {browser_trouble(text)}")
+        raise VideoError(f"{what}: {text[-400:]}")
     return p
 
 
@@ -370,7 +374,7 @@ def make_all(run_dir: Path, langs=LANGS, voice=None, silent=False, progress=None
 
 def make(run_dir: Path, voice=None, silent=False, progress=None, lang: str = "uz") -> tuple:
     """(mp4 yo'li, ogohlantirishlar)."""
-    from .drivers.accept import playwright_module
+    from .drivers.accept import browser_env, playwright_module
     say = progress or (lambda m: None)
     data = results.read(run_dir / "results.json")
     node, module = shutil.which("node"), playwright_module()
@@ -419,7 +423,7 @@ def make(run_dir: Path, voice=None, silent=False, progress=None, lang: str = "uz
         (tmp / "render.js").write_text(RENDER_JS, encoding="utf-8")
         (tmp / "spec.json").write_text(json.dumps({"module": module, "w": W, "h": H, "page": str(tmp / "page.html"),
                                                    "frames": frames}), encoding="utf-8")
-        _run([node, str(tmp / "render.js"), str(tmp / "spec.json")], "slaydlar chizilmadi", timeout=600, cwd=tmp)
+        _run([node, str(tmp / "render.js"), str(tmp / "spec.json")], "slaydlar chizilmadi", timeout=600, cwd=tmp, env=browser_env(module))
         wav = _mix(slides, starts, total, tmp) if lens else None
         say("→ mp4")
         (tmp / "timeline.json").write_text(json.dumps({"fps": FPS, "duration": total, "width": W, "height": H,

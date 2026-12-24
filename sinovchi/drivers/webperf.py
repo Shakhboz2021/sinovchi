@@ -98,7 +98,7 @@ def analyse(runs: list, busy: bool = False) -> tuple:
 
 
 def check(ctx) -> dict:
-    from .accept import browser_proxy, playwright_module
+    from .accept import browser_env, browser_proxy, browser_trouble, playwright_module
     web = getattr(ctx.config, "web", None)
     if not web:
         return {"status": "not_applicable", "message": "[web] base_url yo'q"}
@@ -112,10 +112,11 @@ def check(ctx) -> dict:
         (Path(t) / "spec.json").write_text(json.dumps({"module": module, "url": web.base_url, "timeout": 60_000, "runs": RUNS, "net": NET, "cpu": CPU,
                                                         "proxy": browser_proxy(web.base_url)}), encoding="utf-8")
         try:
-            p = subprocess.run([node, f"{t}/run.js", f"{t}/spec.json"], capture_output=True, text=True, timeout=300, cwd=t, stdin=subprocess.DEVNULL)
+            p = subprocess.run([node, f"{t}/run.js", f"{t}/spec.json"], capture_output=True, text=True, timeout=300, cwd=t, stdin=subprocess.DEVNULL,
+                               env=browser_env(module))
         except subprocess.TimeoutExpired:
             return {"status": "error", "message": "sahifa 5 daqiqada o'lchab bo'lmadi"}
     if p.returncode != 0:
-        return {"status": "error", "message": "brauzer ishga tushmadi: " + redact(p.stderr.strip()[-300:])}
+        return {"status": "error", "message": browser_trouble(p.stderr)}
     cases, msg = analyse(json.loads(p.stdout), busy)
     return {"cases": cases, "message": f"{msg} (sekin 4G, {CPU}x sekin protsessor, {RUNS} marta)"}

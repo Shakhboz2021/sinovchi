@@ -459,8 +459,8 @@ save = { id = "$.id" }              # keyingi qadamlarda {{id}}
 
 `type = "web"` — brauzer ssenariysi, video bilan (`[web] base_url` kerak): har qadamda bitta amal —
 `goto = "/login"`, `click = "text=Kirish"`, `fill = { selector = "#phone", value = "…" }`, `press`, `expect_text`, `expect_url`, `wait`.
-Playwright paketi Sinovçi'ning o'z papkasiga (`~/.local/share/sinovchi/tools`), brauzer — Playwright'ning standart keshiga
-(`~/Library/Caches/ms-playwright`) o'rnatiladi: `sinovchi tools install playwright` (internetdan yuklanadi, loyiha repo'lariga tegmaydi).
+Playwright paketi ham, brauzer ham Sinovçi'ning o'z papkasiga (`~/.local/share/sinovchi/tools`) o'rnatiladi, tizim keshi tozalansa ham qoladi:
+`sinovchi tools install playwright` (internetdan yuklanadi, loyiha repo'lariga tegmaydi).
 Boshqa joydagi modul — `SINOVCHI_PLAYWRIGHT=<yo'l>/node_modules/playwright`.
 
 Har AC — `acceptance` suite'ida bitta holat: o'tdi / yiqildi / bajarib bo'lmadi (ssenariy yo'q, vosita yo'q, yozuvchi so'rov

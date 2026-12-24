@@ -1,8 +1,12 @@
 """Push oldidan izlar skaneri: `scripts/scan.py`."""
+import io
+import runpy
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from helpers import TmpHome, git_repo
 
@@ -13,8 +17,10 @@ TRACE = "Generated " + "by x"
 
 class ScanTest(TmpHome):
     def go(self, r):
-        p = subprocess.run([sys.executable, str(SCAN), str(r)], capture_output=True, text=True)
-        return p.returncode, p.stdout
+        out = io.StringIO()                              # shu jarayonda: qamrov o'lchovi ham ko'radi
+        with mock.patch.object(sys, "argv", [str(SCAN), str(r)]), redirect_stdout(out), self.assertRaises(SystemExit) as e:
+            runpy.run_path(str(SCAN), run_name="__main__")
+        return e.exception.code, out.getvalue()
 
     def test_clean(self):
         r = git_repo(self.tmp / "r")

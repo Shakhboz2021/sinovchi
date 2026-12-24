@@ -200,6 +200,18 @@ def playwright_module() -> str | None:
     return str(p) if p.is_dir() else None
 
 
+def browser_env(module: str) -> dict:
+    """Brauzer Sinovçi papkasida (`tools/browsers`): tizim keshi tozalansa ham o'chib ketmaydi. Eski o'rnatishda — Playwright keshi."""
+    own = Path(module).parent.parent / "browsers"
+    return {**({"PLAYWRIGHT_BROWSERS_PATH": str(own)} if own.is_dir() else {}), **os.environ}
+
+
+def browser_trouble(text: str) -> str:
+    if "Executable doesn't exist" in text:
+        return "brauzer o'chib ketgan yoki o'rnatilmagan — `sinovchi tools install playwright`"
+    return "brauzer ishga tushmadi: " + redact(text.strip()[-300:])
+
+
 def browser_proxy(url: str) -> dict | None:
     """Muhitdagi proxy (HTTPS_PROXY/HTTP_PROXY, NO_PROXY) — Playwright uni o'zi olmaydi."""
     u = urllib.parse.urlsplit(url)
@@ -248,7 +260,7 @@ def run_web(sc: Scenario, cfg: Config, media_dir: Path, run_dir: Path) -> Outcom
     limit = sum((s.get("timeout") or cfg.web.timeout) + 2 for s in steps) + 60
     try:
         p = subprocess.run([node, str(work / "run.js"), str(work / "spec.json")], capture_output=True, text=True,
-                           timeout=limit, stdin=subprocess.DEVNULL, cwd=work)
+                           timeout=limit, stdin=subprocess.DEVNULL, cwd=work, env=browser_env(module))
         lines, stderr = p.stdout.splitlines(), p.stderr
     except subprocess.TimeoutExpired:
         lines, stderr = [], f"vaqt tugadi ({limit} s)"
@@ -280,6 +292,8 @@ def run_web(sc: Scenario, cfg: Config, media_dir: Path, run_dir: Path) -> Outcom
         shutil.move(video, dest)
         out.media.insert(0, str(dest.relative_to(run_dir)))
     shutil.rmtree(work, ignore_errors=True)
+    if "Executable doesn't exist" in (fatal or stderr):
+        return out.fail("error", "bajarib bo'lmadi: " + browser_trouble(fatal or stderr))
     if fatal or (not out.events and not failed):
         return out.fail("error", "bajarib bo'lmadi: " + redact(fatal or stderr.strip()[-300:] or "brauzer ishga tushmadi"))
     if failed:
