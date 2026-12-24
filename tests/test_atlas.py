@@ -378,7 +378,11 @@ class ChangedUnittestTest(TmpHome):
         go(changed=False)
         (r / "b.py").write_text("V = 3\n")
         self.assertEqual(set(go()[0]), {"test_b.T"})
-        write("-p", "test_*.py")                         # nostandart qidiruv — to'liq
+        write("-p", "test_[ab].py")                      # naqsh tushuniladi: undan tashqaridagi test qo'shilmaydi
+        go(changed=False)
+        (r / "a.py").write_text("V = 5\n")
+        self.assertEqual(set(go()[0]), {"test_a.T"})
+        write("--locals")                                # notanish bayroq — to'liq
         go(changed=False)
         (r / "b.py").write_text("V = 4\n")
         self.assertEqual(len(go()[0]), 3)
