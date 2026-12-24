@@ -35,9 +35,9 @@ CACHES = {"flutter": ["{sdk}/bin/cache", "~/.pub-cache", "~/.dart-tool", "~/.flu
           "dotnet": ["~/.nuget", "~/.dotnet"]}
 
 
-def _kinds(ctx, extra=()) -> list:
+def _kinds(ctx) -> list:
     """Testma-test natija beradigan, yoqilgan turlar."""
-    return [k for k in ctx.config.kinds.values() if k.enabled and k.driver == "command" and k.kind in TESTS + tuple(extra)
+    return [k for k in ctx.config.kinds.values() if k.enabled and k.driver == "command" and k.kind in TESTS
             and k.parser != "exit" and k.repo in ctx.config.repos and (not ctx.repo or k.repo == ctx.repo)]
 
 
@@ -549,7 +549,7 @@ def check_coverage(ctx):
 # --- beqaror testlar ---
 
 def check_flaky(ctx):
-    kinds = _kinds(ctx, ("be.integration",))
+    kinds = _kinds(ctx)
     if not kinds:
         return _none(ctx)
     times, end = ctx.options.get("times", 5), time.time() + ctx.options.get("minutes", 15) * 60
