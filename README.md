@@ -73,6 +73,23 @@ Har yugurish papkasida ikki xil tayyor hisobot bo'ladi:
 
 To'liq texnik ma'lumot — `report.html` va `results.json`. Hech narsa avtomatik yuborilmaydi.
 
+### Kod yordamchisiga ulash
+
+`sinovchi connect` to'rtta mashhur yordamchi, yana bir muharrir va lokal modellar uchun tayyor buyruq beradi; uni bir marta bajarasiz. O'zi begona
+sozlamaga yozmaydi. Shundan keyin yordamchiga «Sinovçi nima topdi?» deyish yetadi: natijani o'zi so'raydi va tuzatgach qayta tekshirtiradi.
+
+Ulanish bitta — `sinovchi mcp` (MCP, stdio; 2024-11-05 dan 2026-07-28 gacha versiyalar), shuning uchun MCP'ni tushunadigan boshqa vosita ham ishlaydi:
+
+| Asbob | Vazifasi |
+|---|---|
+| `get_problems` | oxirgi natija: nima, qayerda, nima qilish kerak; hajmi cheklangan, qolgani `skip` bilan |
+| `get_context`, `get_impact` | loyiha xaritasi; faylni o'zgartirsa nimaga ta'sir qiladi |
+| `run_checks`, `run_status` | tekshiruvni boshlash (darhol qaytadi) va holati |
+| `list_projects` | loyihalar |
+
+Kodni tuzatadigan yoki topilmani yopadigan asbob yo'q. Asbob chaqira olmaydigan kichik lokal model uchun: `sinovchi brief -p <loyiha> --chars 4000`.
+Sinovçi o'zi hech narsa yubormaydi, lekin bulutdagi yordamchi o'qigan natijasini o'z xizmatiga yuboradi; lokal modelda u kompyuterda qoladi.
+
 ### Ovozli video xulosa
 
 `sinovchi video -p <loyiha>` (yoki `run`/`test` da `--video`) uch tilda video yasaydi: `summary.mp4` (uz), `summary.ru.mp4`,

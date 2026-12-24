@@ -16,6 +16,9 @@ from sinovchi.redact import findings  # noqa: E402
 _WORDS = ["cl" + "aude", "anth" + "ropic", "co-author" + "ed-by", "chat" + "gpt", "open" + "a" + "i",
           "generated " + "by", "copi" + "lot"]
 TRACE_RX = re.compile(r"(?i)\b(" + "|".join(re.escape(w) for w in _WORDS) + r")\b|(?-i:\bA" + r"I\b)")
+# Ulash ro'yxatida mahsulot nomi bo'lmasa iloji yo'q: faqat shu faylda va faqat nomlar. Mualliflik iborasi u yerda ham topiladi.
+NAMES_OK = "sinovchi/assistants.toml"
+AUTHOR_RX = re.compile(r"(?i)\b(" + "|".join(re.escape(w) for w in _WORDS if "-" in w or " " in w) + r")\b")
 SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".mp4", ".webm", ".ico", ".pdf", ".zip"}
 
 
@@ -37,7 +40,7 @@ def scan(repo: Path) -> list:
             continue
         synthetic_ok = "fixtures" in rel.parts or rel.parts[0] == "tests"
         for n, line in enumerate(lines, 1):
-            if TRACE_RX.search(line):
+            if (AUTHOR_RX if rel.as_posix() == NAMES_OK else TRACE_RX).search(line):
                 hits.append(f"{rel}:{n}: iz so'zi")
             kinds = findings(line)
             if kinds and not (synthetic_ok and ("sintetik" in line.lower() or "fixtures" in rel.parts

@@ -1,0 +1,70 @@
+# Yordamchilarga ulash: `add` — rasmiy buyruq (oxiriga server buyrug'i qo'shiladi) yoki `file` — qo'lda qo'shiladigan joy.
+# Buyruqlar 2026-12-24 da har birining rasmiy hujjatidan olingan (`doc`).
+# Mahsulot nomlari repo'da faqat shu faylda turadi (scripts/scan.py, NAMES_OK).
+
+[[assistant]]
+id = "claude"
+name = "Claude Code"
+bin = "claude"
+add = ["claude", "mcp", "add", "--scope", "user", "sinovchi", "--"]
+check = "claude mcp list"
+doc = "https://code.claude.com/docs/en/mcp"
+
+[[assistant]]
+id = "codex"
+name = "Codex (ChatGPT)"
+bin = "codex"
+add = ["codex", "mcp", "add", "sinovchi", "--"]
+check = "codex mcp list"
+doc = "https://developers.openai.com/codex/mcp"
+
+[[assistant]]
+id = "gemini"
+name = "Gemini CLI"
+bin = "gemini"
+add = ["gemini", "mcp", "add", "--scope", "user", "sinovchi"]
+check = "gemini mcp list"
+note = "Faqat ishonchli deb belgilangan papkada ulanadi: birinchi ochilganda papkaga ishonchni tasdiqlang."
+doc = "https://geminicli.com/docs/tools/mcp-server"
+
+[[assistant]]
+id = "copilot"
+name = "GitHub Copilot CLI"
+bin = "copilot"
+add = ["copilot", "mcp", "add", "sinovchi", "--"]
+doc = "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers"
+
+[[assistant]]
+id = "cursor"
+name = "Cursor"
+bin = "cursor"
+file = "~/.cursor/mcp.json"
+doc = "https://cursor.com/docs/mcp"
+
+[[assistant]]
+id = "opencode"
+name = "OpenCode"
+bin = "opencode"
+local = true
+add = ["opencode", "mcp", "add", "sinovchi", "--"]
+check = "opencode mcp list"
+note = "Uy papkasida bajaring. 2-versiyada «sinovchi» dan keyin --global qo'shing: aks holda sozlama loyiha ichiga yoziladi."
+doc = "https://opencode.ai/docs/mcp-servers"
+
+[[assistant]]
+id = "lmstudio"
+name = "LM Studio"
+bin = "lms"
+local = true
+file = "Program → Install → Edit mcp.json"
+doc = "https://lmstudio.ai/docs/app/mcp"
+
+[[assistant]]
+id = "ollama"
+name = "Ollama"
+bin = "ollama"
+local = true
+via = ["opencode", "codex", "claude"]
+launch = "ollama launch {id}"
+pipe = "ollama run <model>"
+doc = "https://docs.ollama.com/integrations"

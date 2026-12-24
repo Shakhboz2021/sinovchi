@@ -234,7 +234,7 @@ def _commits(project: str) -> dict:
     return out
 
 
-def _fence(text: str) -> list:
+def fence(text: str) -> list:
     n = max([2] + [len(m) for m in re.findall(r"`+", text)]) + 1
     return ["`" * n + "text", text, "`" * n]
 
@@ -290,7 +290,7 @@ def fix_md(data: dict) -> str:
                     link = standards.url(i["refs"][0])
                     L.append(f"  - Standard: {', '.join(i['refs'])}" + (f" ({link})" if link else ""))
                 if i["message"]:
-                    L.extend("  " + x for x in _fence("\n".join(i["message"].splitlines()[-25:])))
+                    L.extend("  " + x for x in fence("\n".join(i["message"].splitlines()[-25:])))
             L.append("")
 
     L += ["## Must fix", ""]
@@ -298,7 +298,7 @@ def fix_md(data: dict) -> str:
     for x in off:
         head, todo, why = off_text(x, "en")
         L += [f"### {head}: check `{x['kind']}`, repo `{x['repo']}`", "", f"- [ ] {todo}", ""]
-        L += _fence("\n".join(t for t in (why, clean(x.get("message"))) if t)) + [""]
+        L += fence("\n".join(t for t in (why, clean(x.get("message"))) if t)) + [""]
     if not bad and not off:
         L += ["Nothing.", ""]
     if warn:
@@ -318,6 +318,44 @@ def fix_md(data: dict) -> str:
     return "\n".join(L)
 
 
+def brief(data: dict, limit: int = 8000, skip: int = 0) -> str:
+    """Qisqa inglizcha ro'yxat, `limit` belgidan oshmaydi: kichik lokal model va MCP uchun. Sig'magani `skip` bilan olinadi."""
+    s, level = data["summary"], report.verdict(data)[0]
+    rows = []
+    for mark, gs in (("MUST FIX", groups(data, report.BAD)), ("REVIEW", groups(data, ("skipped",)))):
+        rows += [(mark, explain(g["topic"], "en"), i) for g in gs for i in g["items"]]
+        if mark == "MUST FIX":
+            for x in broken(data):
+                head, todo, why = off_text(x, "en")
+                rows.append((mark, (head, todo), {"rule": "", "classname": "", "name": f"check {x['kind']}", "where": "", "kind": x["kind"], "repo": x["repo"],
+                                                  "message": "\n".join(t for t in (why, clean(x.get("message"))) if t)}))
+    head = (f"Project {data['project']}, run {data['run_id']}. Verdict: {verdict(level, 'en')}. Checks {s['cases']}, passed {s['passed']}, "
+            f"failed {s['failed'] + s['error']}, skipped or warning {s['skipped']}.")
+    if not rows:
+        return head + "\nNo problems found."
+    if skip >= len(rows):
+        return head + f"\nNo more problems: there are {len(rows)}."
+    out, size, last, n, told = [head], len(head) + 120, None, skip, set()          # 120 — oxirgi qatorga joy
+    for mark, (title, todo), i in rows[skip:]:
+        L = [] if (mark, title) == last else ["", f"{mark}: {title}. {todo}"]
+        name = f"{i['rule']} at {i['where']}" if i["rule"] else (f"{i['classname']} > " if i["classname"] else "") + clean(i["name"])
+        msg = "\n".join(x[:240] for x in i["message"].splitlines()[-6:])[-500:]
+        more = re.search(r"\s*Qatorlar: ([\d, ]+)\.?$", msg) if i["rule"] else None
+        if more:
+            msg = msg[:more.start()]
+        L.append(f"{n + 1}. {name[:300]} ({i['kind']}" + ("" if i["repo"] == "_all" else f", {i['repo']}") + ")" + (f" lines {more[1]}" if more else ""))
+        if msg and not (i["rule"] and (i["rule"], msg) in told):       # bir qoidaning bir xil izohi bir marta yetadi
+            L += fence(msg)
+        add = sum(len(x) + 1 for x in L)
+        if size + add > limit and n > skip:
+            break
+        out, size, last, n = out + L, size + add, (mark, title), n + 1
+        told.add((i["rule"], msg))
+    if n < len(rows):
+        out += ["", f"Shown {skip + 1}-{n} of {len(rows)}. For the next part use skip={n}."]
+    return "\n".join(out)
+
+
 def write(data: dict, run_dir: Path) -> list:
     out = []
     for lang in LANGS:
@@ -331,4 +369,4 @@ def write(data: dict, run_dir: Path) -> list:
     return out + [f]
 
 
-__all__ = ["LANGS", "NAMES", "broken", "fix_md", "groups", "person", "write"]
+__all__ = ["LANGS", "NAMES", "brief", "broken", "clean", "fence", "fix_md", "groups", "person", "write"]

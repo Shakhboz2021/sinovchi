@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shlex
 import sys
 import tomllib
 from pathlib import Path
@@ -471,6 +472,38 @@ def cmd_run(args):
     return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
 
 
+def cmd_mcp(args):
+    from . import mcp
+    return mcp.serve()
+
+
+def cmd_connect(args):
+    """Yordamchilarga ulash buyruqlari. Hech narsa yozilmaydi — odam o'zi bajaradi."""
+    from . import connect
+    rows = connect.table()
+    if args.assistant:
+        rows = [x for x in rows if x["id"] == args.assistant]
+        if not rows:
+            return _err(f"'{args.assistant}' ro'yxatda yo'q. Bor: " + ", ".join(x["id"] for x in connect.table()))
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    print("\n\n".join(connect.text(x) for x in rows))
+    if not args.assistant:
+        print("\nRo'yxatda yo'q yordamchi MCP (stdio) ni tushunsa, server buyrug'i:\n  " + shlex.join(connect.server()))
+    print("\nSinovçi o'zi hech narsa yubormaydi. Bulutdagi yordamchi esa o'qigan natijasini o'z xizmatiga yuboradi; lokal modelda u kompyuterda qoladi.")
+    return 0
+
+
+def cmd_brief(args):
+    """Oxirgi natijaning qisqa matni: kichik lokal modelga beriladi."""
+    cfg = _cfg(args)
+    if args.chars < 2000 or args.skip < 0:
+        return _err("--chars kamida 2000, --skip kamida 0 bo'lsin")
+    print(handoff.brief(results.read(runner.find_run(cfg.name, args.run) / "results.json"), args.chars, args.skip))
+    return 0
+
+
 def cmd_verify(args):
     cfg = _cfg(args)
     spec = Path(args.spec_file).expanduser()
@@ -858,6 +891,20 @@ def build_parser():
     sp.add_argument("--voice", help="o'zbekcha ovoz: m1 yoki f1")
     sp.add_argument("--no-voice", action="store_true", help="ovozsiz")
     sp.set_defaults(fn=cmd_video)
+
+    sp = sub.add_parser("mcp", help="yordamchilar uchun MCP server (stdio); uni yordamchi o'zi ishga tushiradi")
+    sp.set_defaults(fn=cmd_mcp)
+
+    sp = sub.add_parser("connect", help="yordamchiga ulash buyruqlari: mashhurlari va lokal modellar")
+    sp.add_argument("assistant", nargs="?", help="bittasi (nomi ro'yxatda)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_connect)
+
+    sp = with_cfg(sub.add_parser("brief", help="natijaning qisqa matni (kichik lokal model uchun)"))
+    sp.add_argument("run", nargs="?", default="latest")
+    sp.add_argument("--chars", type=int, default=8000, help="eng ko'p belgi (sukut 8000)")
+    sp.add_argument("--skip", type=int, default=0, help="shuncha muammodan keyingisi")
+    sp.set_defaults(fn=cmd_brief)
 
     sp = sub.add_parser("plugins", help="plaginlar: list | check [fayl …]")
     sp.add_argument("action", choices=["list", "check"], nargs="?", default="list")

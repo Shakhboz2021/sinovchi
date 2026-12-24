@@ -42,6 +42,18 @@ class ScanTest(TmpHome):
         self.assertEqual(code, 1)
         self.assertIn("commit ", out)
 
+    def test_names_only_in_the_connect_list(self):
+        r, name = git_repo(self.tmp / "r"), "Copi" + "lot"
+        (r / "sinovchi").mkdir()
+        f = r / "sinovchi" / "assistants.toml"
+        f.write_text(f'name = "{name}"\n')
+        self.assertEqual(self.go(r)[0], 0)
+        f.write_text("generated " + "by x\n")
+        self.assertEqual(self.go(r)[0], 1)
+        f.rename(r / "assistants.toml")
+        (r / "assistants.toml").write_text(f'name = "{name}"\n')
+        self.assertEqual(self.go(r)[0], 1)
+
     def test_marked_test_values_are_allowed(self):
         r = git_repo(self.tmp / "r")
         (r / "tests").mkdir()
