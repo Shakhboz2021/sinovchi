@@ -54,11 +54,14 @@ class DetectTest(TmpHome):
         self.assertEqual(d["stacks"], ["xcode"])
         self.assertEqual(cmd[cmd.index("-scheme") + 1], "Mini")
         self.assertIn("id={simulator}", cmd)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", cmd)
+        self.assertEqual(xcode.project(self.tmp / "app" / "Mini.xcodeproj"), {"tests": True, "apps": ["Mini"], "ios": True, "mac": False})
 
     def test_shared_scheme_and_mac(self):
         cmd = self.make(pbx("macosx"), SCHEME.format("NO"))["kinds"]["mob.unit"]["cmd"]
         self.assertEqual(cmd[cmd.index("-scheme") + 1], "Mini Dev")
         self.assertIn("platform=macOS", cmd)
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", cmd)
 
     def test_no_tests(self):
         d = self.make(pbx(tests=False), SCHEME.format("YES"))
@@ -86,6 +89,7 @@ class LogTest(unittest.TestCase):
         got = {c.name: c for c in xcode.parse_log(LOG, Path("/r"))}
         self.assertEqual({n: c.status for n, c in got.items()},
                          {"testBad": "failed", "testOk": "passed", "testSkip": "skipped", "yangiUsul()": "passed", "nomli test": "failed"})
+        self.assertEqual(got["testBad"].duration, 0.499)
         self.assertIn("MiniTests/T.swift:6: XCTAssertEqual failed", got["testBad"].message)
         self.assertIn("T.swift:10: Expectation failed", got["nomli test"].message)
 

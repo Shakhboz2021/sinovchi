@@ -123,6 +123,12 @@ jobs:
 
 
 class YamlTest(unittest.TestCase):
+    def test_paths(self):
+        text = "a:\n- x: 1\n  y:\n    - 2\n    - 3\n- x: 4\nb: |\n  matn: 5\nc: 6 # izoh\n---\nd: 7\n"
+        self.assertEqual([(d, n, "/".join(p), v) for d, n, p, v in infra.walk(text)],
+                         [(0, 1, "a", ""), (0, 2, "a/-0/x", "1"), (0, 3, "a/-0/y", ""), (0, 4, "a/-0/y/-0", "2"), (0, 5, "a/-0/y/-1", "3"), (0, 6, "a/-1/x", "4"),
+                          (0, 8, "b", "matn: 5"), (0, 9, "c", "6"), (1, 11, "d", "7")])
+
     def test_compose(self):
         got = infra.compose(COMPOSE)
         self.assertEqual(rules(got), [("imtiyozli", 5), ("host-network", 6), ("ortiqcha-huquq", 7), ("docker-socket", 9), ("server-papkasi", 12),
@@ -177,6 +183,7 @@ class CheckTest(TmpHome):
         self.assertEqual({x.name: x.status for x in cases if x.classname != "info"}, {"docker-teg @ Dockerfile:1": "skipped", "docker-sir @ tests/Dockerfile:2": "skipped"})
         self.assertIn("CIS 4.1", c.covers)
         self.assertNotIn("CIS 5.5", c.covers)
+        self.assertTrue(msg.startswith("Dockerfile 2; "), msg)
         self.assertEqual(standards.case_refs("sec.infra", "docker-teg @ Dockerfile:1"), ["CIS 4.2"])
 
     def test_migrations(self):
@@ -202,7 +209,12 @@ class CheckTest(TmpHome):
     def test_oracle_brackets(self):
         """`ADD (CONSTRAINT …)` ustun emas — haqiqiy loyihada yolg'on signal bo'lgan."""
         got = migration.sql("ALTER TABLE a ADD (CONSTRAINT c CHECK (x IS NOT NULL), d INT DEFAULT 0 NOT NULL);\nALTER TABLE a ADD (e NUMBER(3,1) NOT NULL);\nALTER TABLE a DROP (e, f);\n", False)
+        self.assertEqual(rules(migration.sql("ALTER TABLE a ADD b DEC(3,1) DEFAULT 0, DROP COLUMN c;", False)), [("malumot-yoqoladi", 1)])
         self.assertEqual(rules(got), [("bosh-qiymatsiz", 2), ("malumot-yoqoladi", 3), ("malumot-yoqoladi", 3)])
+
+    def test_index_lock_is_postgres_only(self):
+        q = "CREATE INDEX i ON a (b);"
+        self.assertEqual((rules(migration.sql(q, True)), rules(migration.sql(q, False))), ([("jadval-qulfi", 1)], []))
 
     def test_code_migrations(self):
         self.assertEqual(rules(migration.script("op.drop_column('a', 'b')\ndef downgrade():\n    op.drop_table('a')\n", ".py")), [("malumot-yoqoladi", 1)])

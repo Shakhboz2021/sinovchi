@@ -221,6 +221,21 @@ def _outer(cfg, repo: Path) -> Path:
     return min((r.path for r in cfg.repos.values() if repo == r.path or repo.is_relative_to(r.path)), key=lambda p: len(p.parts))
 
 
+def _reached(g, tests: set) -> set:
+    """Shu testlar import orqali ishlatadigan fayllar (dinamik yuklash hisobga olinmaydi: u hamma faylga «yetadi»)."""
+    seen, down = set(), {}
+    for f in g.files:
+        for user in g.rev.get(f, ()):
+            down.setdefault(user, set()).add(f)
+    todo = list(tests)
+    while todo:
+        for f in down.get(todo.pop(), ()):
+            if f not in seen:
+                seen.add(f)
+                todo.append(f)
+    return seen
+
+
 def _tests_for(files: dict, f: str, pre: str, langs, own) -> tuple:
     """(bevosita ishlatadigan testlar, hamma bog'liq testlar) — repo'ga nisbatan; None — tanlab bo'lmaydi, hammasi yuradi."""
     if not langs or own is None:
@@ -263,16 +278,17 @@ def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
     langs = runner._langs(k)
     files = atlas.look(base)["files"]
     pre = "" if there == base else there.relative_to(base).as_posix() + "/"
-    own = set(runner._modules(there, runner._discover(k.cmd)[1])) if k.parser == "unittest" and langs else \
+    own = set(runner._modules(there, *runner._discover(k.cmd)[1::2])) if k.parser == "unittest" and langs else \
         {r[len(pre):] for r in files if r.startswith(pre) and runner._runnable(r, langs)} if langs else None
     g = atlas.Graph(files)
     spots, plans = {}, {}
+    known = _reached(g, {pre + r for r in own}) if own is not None else None
     exts = langs or {Path(r).suffix for r in files if r.startswith(pre) and g.is_test(r)}
     order = sorted((r for r, e in files.items() if r.startswith(pre) and Path(r).suffix in exts and (e.get("f") or {}).get("logic") and not e.get("i")),
                    key=lambda r: (-files[r]["f"].get("br", 0), r))
     for r in order:
         near, every = _tests_for(files, r, pre, langs, own)
-        if every == []:
+        if every == [] or known is not None and r not in known:
             continue                                        # hech bir test yetmaydi — buni qamrov ko'rsatadi
         try:
             text = (base / r).read_text(encoding="utf-8")

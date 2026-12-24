@@ -109,6 +109,16 @@ class MutationTest(QualityCase):
         self.assertEqual([n for n in cases if n.startswith("sezilmadi")], [], s)
         self.assertFalse((r / "out.xml").exists())
 
+    @mac
+    def test_only_code_reached_by_the_chosen_tests(self):
+        """`-p` naqshi: boshqa testlar yurmaydi, ular ishlatadigan kod ham buzilmaydi."""
+        self.project({"calc.py": CALC, "other.py": "def g(x):\n    return x == 1\n", "tests/test_calc.py": STRONG,
+                      "tests/test_other.py": "import unittest\nimport other\n"}, "test.mutation",
+                     cmd=[sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_calc.py", "-v"])
+        s, cases = self.go("test.mutation")
+        self.assertIn("1 fayl", s["message"])
+        self.assertIn("sezgirligi 100%", s["message"])
+
     def test_places(self):
         def at(text, ext):
             return [(text[a:b], new, n) for a, b, new, n in quality.mutants(text, ext)]
