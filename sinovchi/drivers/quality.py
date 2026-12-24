@@ -235,6 +235,8 @@ def _tests_for(files: dict, f: str, pre: str, langs, own) -> tuple:
 
 def mutate(ctx, k, work: Path, until: float, limit: int) -> dict:
     from .. import run as runner
+    if k.parser == "xcodebuild":
+        return {"skip": f"{k.id}: Xcode loyihasida mutatsion sinov yurmaydi (simulyator himoya ichida ishlamaydi)"}
     cfg = ctx.config
     repo = cfg.repos[k.repo].path
     outer = _outer(cfg, repo)
@@ -405,6 +407,10 @@ def read_llvm(data: dict) -> dict:
     return {f["filename"]: (f["summary"]["lines"]["covered"], f["summary"]["lines"]["count"]) for d in data["data"] for f in d["files"]}
 
 
+def read_xccov(data: dict) -> dict:
+    return {f["path"]: (f["coveredLines"], f["executableLines"]) for t in data.get("targets", []) for f in t.get("files", [])}
+
+
 def read_jacoco(text: str) -> dict:
     out = {}
     for p in ET.fromstring(re.sub(r"<!DOCTYPE[^>]*>", "", text)).iter("package"):
@@ -448,6 +454,10 @@ def measure(cfg, k, where: Path) -> tuple:
         mod = re.search(r"^module\s+(\S+)", (repo / "go.mod").read_text(), re.M) if (repo / "go.mod").is_file() else None
         got = read_go(f.read_text()) if f.is_file() else None
         return s, {n.removeprefix(mod[1] + "/") if mod else n: v for n, v in got.items()} if got else None, "natija yozilmadi"
+    if k.parser == "xcodebuild":
+        s = go([*k.cmd, "-enableCodeCoverage", "YES", "-resultBundlePath", str(out / "t.xcresult")])
+        p = subprocess.run(["xcrun", "xccov", "view", "--report", "--json", str(out / "t.xcresult")], capture_output=True, timeout=300)
+        return s, read_xccov(json.loads(p.stdout)) if p.returncode == 0 else None, "xccov hisoboti o'qilmadi"
     if names[:2] == ["swift", "test"]:
         s = go([*k.cmd, "--enable-code-coverage"])
         f = _fresh(repo, ".build/**/codecov/*.json", t0)

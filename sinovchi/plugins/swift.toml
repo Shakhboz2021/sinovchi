@@ -8,7 +8,6 @@ module = "sinovchi.drivers.swift"
 markers = ["Package.swift"]
 priority = 90
 expected = ["be.unit"]
-notes = ["Swift: faqat SwiftPM paketlari; .xcodeproj (xcodebuild) hali qo'llanmaydi"]
 
 [stack.kinds."be.unit"]
 cmd = ["swift", "test", "--parallel", "--xunit-output", ".build/sinovchi-xunit.xml"]

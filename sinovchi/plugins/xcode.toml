@@ -1,0 +1,16 @@
+[plugin]
+name = "xcode"
+api = 1
+description = "Xcode loyihasi: xcodebuild test (XCTest, Swift Testing); simulyator yugurish paytida tanlanadi"
+module = "sinovchi.drivers.xcode"
+
+[stack]
+markers = ["*.xcworkspace", "*.xcodeproj"]
+priority = 80
+function = "detect"
+expected = ["mob.unit"]
+
+[parsers.xcodebuild]
+source = "log"
+produces = "tests"
+function = "parse_log"

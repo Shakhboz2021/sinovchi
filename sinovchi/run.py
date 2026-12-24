@@ -21,7 +21,7 @@ from . import baseline as baseline_mod
 from . import atlas, remember, study
 from . import config, dismiss, gitguard, paths, plugins, results, standards
 from .config import Config, KindConf
-from .drivers import flutter, node, static
+from .drivers import flutter, node, static, xcode
 from .redact import redact
 
 LATE = {"flaky", "coverage", "mutation"}      # testlarni o'zi qayta yuritadi: asosiy yugurish bilan bir vaqtda bitta papkada yurmasin
@@ -402,6 +402,12 @@ def run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None)
     if not repo.path.is_dir():
         suite.status, suite.message = "error", f"repo papkasi topilmadi: {repo.path}"
         return suite
+    if any(xcode.SIMULATOR in c for c in k.cmd):
+        udid, why = xcode.simulator()
+        if why:
+            suite.status, suite.message = "error", why
+            return suite
+        k = replace(k, cmd=[c.replace(xcode.SIMULATOR, udid) for c in k.cmd])
     files = list(only) if only is not None else None
     if files and k.parser == "unittest":                 # discover ro'yxat olmaydi: modullar nomi bilan, papkasi import yo'lida
         head, start, flags = _discover(k.cmd)

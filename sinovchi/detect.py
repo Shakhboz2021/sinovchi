@@ -9,7 +9,7 @@ _SKIP_DIRS = {".git", ".sinovchi", "build", "target", "node_modules", ".dart_too
 def _matches(repo: Path, markers) -> bool:
     for m in markers:
         if any(ch in m for ch in "*?["):
-            if any(p.is_file() for p in repo.glob(m)):
+            if any(p.is_file() or p.suffix in (".xcodeproj", ".xcworkspace") for p in repo.glob(m)):     # Xcode loyihasi — papka
                 return True
         elif (repo / m).is_file():
             return True
@@ -125,7 +125,7 @@ def add_kinds(kinds: dict, d: dict, key: str):
             if k.get("reports"):
                 entry["reports"] = k["reports"]
             entry["parser"] = k.get("parser") or ("junit" if k.get("reports") else "exit")
-        for opt in ("rerun", "requires", "env"):
+        for opt in ("rerun", "requires", "env", "timeout"):
             if k.get(opt):
                 entry[opt] = k[opt]
         if k.get("enabled") is False:
