@@ -455,7 +455,7 @@ def cmd_run(args):
             return _err(f"'{r}' repo konfiguratsiyada yo'q")
     if not runner.select(cfg, args.kind, args.repo):
         return _err("bajariladigan tur yo'q (konfiguratsiyada [kinds] bo'sh yoki hammasi o'chirilgan)")
-    prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
+    prog = None if args.quiet or args.json else (lambda m: print(m + "\n", end="", flush=True))      # bitta yozuv: parallel satrlar yopishmasin
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, signal.default_int_handler)      # ikkala signal ham testlarni o'chirib chiqadi
     run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog, baseline=args.baseline, changed=getattr(args, "changed", False))

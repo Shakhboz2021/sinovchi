@@ -249,6 +249,23 @@ class StopTest(TmpHome):
         self.assertEqual((p.returncode, len(pids), alive), (130, 2, []), out)
         self.assertLess(time.time() - t0, 7)
 
+    def test_progress_line_is_one_write(self):
+        writes = []
+
+        class Out(io.StringIO):
+            def write(self, s):
+                writes.append(s)
+                return len(s)
+
+        d = paths.projects_dir()
+        d.mkdir(parents=True)
+        repo = git_repo(self.tmp / "repo")
+        (d / "demo.toml").write_text(f"[project]\nname='demo'\n[repos.be]\npath={json.dumps(str(repo))}\nstack='python'\n"
+                                     "[kinds.'be.unit']\nrepo='be'\ncmd=['true']\nparser='exit'\n", encoding="utf-8")
+        with redirect_stdout(Out()):
+            cli.main(["run", "-p", "demo"])
+        self.assertIn("→ be.unit (be)\n", writes)
+
     @staticmethod
     def alive(pid):
         r = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True).stdout.strip()
