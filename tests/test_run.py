@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -8,7 +10,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from helpers import FAKE, TmpHome, git_repo
+from helpers import FAKE, ROOT, TmpHome, git_repo
 
 from sinovchi import cli, config, paths, results
 from sinovchi import run as runner
@@ -217,6 +219,46 @@ class CliTest(TmpHome):
         self.assertIn("sinovchi init", err)
         code, _, err = self.cli("check", "-c", str(self.tmp / "yoq.toml"))
         self.assertEqual(code, 2)
+
+
+class StopTest(TmpHome):
+    """To'xtatilgan run darhol chiqadi, uning testlari (va ularning bolalari) ishlab qolmaydi, navbatdagi tur boshlanmaydi."""
+
+    def stopped(self, sig, *kinds):
+        repo = git_repo(self.tmp / "repo")
+        d = paths.projects_dir()
+        d.mkdir(parents=True)
+        slow = "import os,subprocess,time;p=subprocess.Popen(['sleep','60']);open('build/pids','a').write(f'{os.getpid()} {p.pid} ');time.sleep(60)"
+        rows = "".join(f"[kinds.'{k}']\nrepo='be'\ncmd=[{json.dumps(PY)}, '-c', {json.dumps(slow)}]\nparser='exit'\n" for k in kinds)
+        (d / "demo.toml").write_text(f"[project]\nname='demo'\n[repos.be]\npath={json.dumps(str(repo))}\nstack='python'\n{rows}", encoding="utf-8")
+        (repo / "build").mkdir()
+        p = subprocess.Popen([PY, "-m", "sinovchi", "run", "-p", "demo"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        f, end = repo / "build" / "pids", time.time() + 30
+        while not (f.exists() and len(f.read_text().split()) == 2) and time.time() < end:
+            time.sleep(0.05)
+        t0 = time.time()
+        p.send_signal(sig)
+        try:
+            out = p.communicate(timeout=20)[0].decode()
+        finally:
+            p.kill()
+            pids = [int(x) for x in f.read_text().split()]
+            alive = [x for x in pids if self.alive(x)]
+            for x in alive:
+                os.kill(x, signal.SIGKILL)
+        self.assertEqual((p.returncode, len(pids), alive), (130, 2, []), out)
+        self.assertLess(time.time() - t0, 7)
+
+    @staticmethod
+    def alive(pid):
+        r = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True).stdout.strip()
+        return bool(r) and not r.startswith("Z")
+
+    def test_interrupt(self):
+        self.stopped(signal.SIGINT, "be.unit", "be.static")
+
+    def test_terminate(self):
+        self.stopped(signal.SIGTERM, "be.unit")
 
 
 if __name__ == "__main__":

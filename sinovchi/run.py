@@ -58,30 +58,59 @@ def _redact_file(p: Path):
     p.write_text(redact(data.decode("utf-8", "replace")), encoding="utf-8")
 
 
+_LIVE = set()                                              # hozir yurayotgan test jarayonlari (har biri o'z guruhida)
+_GATE = threading.Lock()
+_STOP = threading.Event()
+GRACE = 5                                                  # ilova va server 8 soniyadan keyin majburan o'chiradi: undan oldin tugasin
+
+
+def _kill(procs) -> None:
+    """Jarayon guruhlarini to'xtatadi: avval SIGTERM, GRACE soniyada tugamasa SIGKILL."""
+    end = time.monotonic() + GRACE
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for p in procs:
+            try:
+                os.killpg(p.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+        while sig == signal.SIGTERM and any(p.poll() is None for p in procs) and time.monotonic() < end:
+            time.sleep(0.05)
+
+
+def stop() -> None:
+    """Run to'xtatildi: yurayotgan testlar o'chadi, yangisi boshlanmaydi."""
+    with _GATE:
+        _STOP.set()
+        live = list(_LIVE)
+    _kill(live)
+
+
 def _exec(k: KindConf, cwd: Path, log: Path):
     """(exit_code | None, xabar)."""
     env = {**os.environ, **k.env}
     with open(log, "wb") as fh:
-        try:
-            proc = subprocess.Popen([*k.wrap, *k.cmd], cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, start_new_session=True)
-        except FileNotFoundError:
-            return None, f"buyruq topilmadi: {k.cmd[0]}"
-        except PermissionError:
-            return None, f"buyruqni ishga tushirib bo'lmadi (ruxsat yo'q): {k.cmd[0]}"
+        with _GATE:
+            if _STOP.is_set():
+                raise KeyboardInterrupt
+            try:
+                proc = subprocess.Popen([*k.wrap, *k.cmd], cwd=cwd, env=env, stdout=fh, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+            except FileNotFoundError:
+                return None, f"buyruq topilmadi: {k.cmd[0]}"
+            except PermissionError:
+                return None, f"buyruqni ishga tushirib bo'lmadi (ruxsat yo'q): {k.cmd[0]}"
+            _LIVE.add(proc)
         try:
             return proc.wait(timeout=k.timeout), ""
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=10)
-            except (subprocess.TimeoutExpired, ProcessLookupError):
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait()
+            _kill([proc])
+            proc.wait()
             return None, f"vaqt tugadi ({k.timeout} s)"
+        except BaseException:                              # asosiy oqimda yurayotgan testga signal keldi
+            _kill([proc])
+            raise
+        finally:
+            _LIVE.discard(proc)
 
 
 def _fresh_reports(repo: Path, patterns, since: float) -> list:
@@ -495,6 +524,7 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
     rid, run_dir = new_run_dir(cfg.name)
     run = results.Run(project=cfg.name, run_id=rid, started=_now_iso())
     t0 = time.time()
+    _STOP.clear()
     first = list(extra(run_dir, progress)) if extra else []
     from . import targets as tg
     used = {k.repo for k in chosen if k.repo in cfg.repos}
@@ -540,8 +570,12 @@ def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra
 
     if groups:
         with ThreadPoolExecutor(max_workers=len(groups)) as ex:
-            for suites in ex.map(do_repo, groups.values()):
-                run.suites += suites
+            try:
+                for suites in ex.map(do_repo, groups.values()):
+                    run.suites += suites
+            except BaseException:                          # aks holda `with` testlar o'zi tugashini kutib qoladi
+                stop()
+                raise
     run.suites += do_repo(late)
     order = {}
     for i, k in enumerate(chosen):

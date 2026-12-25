@@ -6,7 +6,9 @@ import json
 import os
 import re
 import shlex
+import signal
 import sys
+import threading
 import tomllib
 from pathlib import Path
 
@@ -454,6 +456,8 @@ def cmd_run(args):
     if not runner.select(cfg, args.kind, args.repo):
         return _err("bajariladigan tur yo'q (konfiguratsiyada [kinds] bo'sh yoki hammasi o'chirilgan)")
     prog = None if args.quiet or args.json else (lambda m: print(m, flush=True))
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, signal.default_int_handler)      # ikkala signal ham testlarni o'chirib chiqadi
     run, run_dir, data = runner.run(cfg, args.kind, args.repo, progress=prog, baseline=args.baseline, changed=getattr(args, "changed", False))
     if args.json:
         print(json.dumps({"run_dir": str(run_dir), **data}, ensure_ascii=False, indent=2))
