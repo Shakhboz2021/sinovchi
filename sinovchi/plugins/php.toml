@@ -1,0 +1,16 @@
+[plugin]
+name = "php"
+api = 1
+description = "PHP: PHPUnit, Pest, PHPStan (Laravel, Symfony)"
+module = "sinovchi.drivers.php"
+
+[stack]
+markers = ["composer.json"]
+priority = 45                # Laravel'da package.json ham bor: asosiysi PHP
+function = "detect"
+expected = ["be.unit", "be.static"]
+
+[parsers.phpstan]
+source = "log"
+produces = "findings"
+function = "parse_phpstan"

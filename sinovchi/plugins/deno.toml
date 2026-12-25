@@ -1,0 +1,25 @@
+[plugin]
+name = "deno"
+api = 1
+description = "Deno: deno test, deno lint"
+module = "sinovchi.drivers.deno"
+
+[stack]
+markers = ["deno.json", "deno.jsonc"]
+priority = 48
+expected = ["be.unit", "be.static"]
+
+[stack.kinds."be.unit"]
+cmd = ["deno", "test", "-A", "--junit-path={out}/junit.xml"]
+reports = ["{out}/junit.xml"]
+env = { "NO_COLOR" = "1" }
+
+[stack.kinds."be.static"]
+cmd = ["deno", "lint", "--json"]
+parser = "deno-lint"
+env = { "NO_COLOR" = "1" }
+
+[parsers.deno-lint]
+source = "log"
+produces = "findings"
+function = "parse_lint"

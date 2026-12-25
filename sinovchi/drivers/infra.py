@@ -12,6 +12,8 @@ from .anyinput import TEXT_LIMIT, _each, is_env, is_sample, list_files, rel, to_
 DOCKER = re.compile(r"^(?:Dockerfile|Containerfile)(?:\..+)?$|\.dockerfile$", re.I)
 COMPOSE = re.compile(r"^(?:docker-)?compose(?:[.-].+)?\.ya?ml$", re.I)
 SECRET_NAME = re.compile(r"(?:passw(?:or)?d|passwd|secret|token|api_?key|access_?key|private_?key|credentials?)(?!.*(?:_file|_path|_url|_name|_ttl|_expir\w*|_length)$)", re.I)
+OPEN_NAME = re.compile(r"(?:type|provider|host(?:name)?|port|db|database|db_?name|scheme|region)", re.I)      # k8s Secret'da turadigan, lekin sir bo'lmagan maydonlar
+CI_VALUE = re.compile(r"(?:postgres|password|passw?|root|test\w*|mysql|admin|secret|ci)", re.I)                   # CI'da bir martalik baza uchun odatiy qiymat
 DATA_PORTS = {"5432": "PostgreSQL", "3306": "MySQL", "1433": "SQL Server", "1521": "Oracle", "27017": "MongoDB", "6379": "Redis", "9200": "Elasticsearch",
               "5672": "RabbitMQ", "9092": "Kafka", "11211": "Memcached", "2375": "Docker API"}
 HOST_DIRS = {"/", "/boot", "/dev", "/etc", "/lib", "/proc", "/sys", "/usr"}                 # CIS 5.6 ro'yxati
@@ -231,7 +233,7 @@ def kubernetes(text: str) -> list:
         if kind == "Secret":
             sealed = any("sops" == p[0] for _, p, _ in rows)
             out += [("error", "ochiq-sir", n, f"Secret ichidagi {p[1]} faylda turibdi: base64 shifrlash emas. Tashqi sir ombori yoki SealedSecret ishlating")
-                    for n, p, v in rows if not sealed and len(p) == 2 and p[0] in ("data", "stringData") and _literal(v)]
+                    for n, p, v in rows if not sealed and len(p) == 2 and p[0] in ("data", "stringData") and _literal(v) and not OPEN_NAME.fullmatch(p[1])]
         if kind in ("Role", "ClusterRole"):
             for n, p, v in rows:
                 if p[0] == "rules" and "verbs" in p and "*" in _flow(v):
@@ -296,8 +298,8 @@ def workflow(text: str) -> list:
                 out.append(("warning", "actions-versiya", n, f"{name}@{ref}: tegni egasi almashtira oladi, to'liq commit SHA yozing"))
         elif key == "permissions" and _unquote(v) == "write-all":
             out.append(("warning", "actions-huquq", n, "permissions: write-all — ishga kerakli huquqlarnigina bering"))
-        elif len(p) >= 2 and p[-2] == "env" and SECRET_NAME.search(key) and _literal(v):
-            out.append(("error", "ochiq-sir", n, f"{key} qiymati faylda ochiq yozilgan: `secrets` ishlating"))
+        elif len(p) >= 2 and p[-2] == "env" and SECRET_NAME.search(key) and _literal(v) and _unquote(v).lower() not in ("yes", "no"):
+            out.append(("info" if "services" in p and CI_VALUE.fullmatch(_unquote(v)) else "error", "ochiq-sir", n, f"{key} qiymati faylda ochiq yozilgan: `secrets` ishlating"))
     if rows and not any("permissions" in p for _, p, _ in rows):
         out.append(("info", "actions-huquq", 1, "`permissions` yozilmagan: huquqlar repo sozlamasidan olinadi"))
     return out

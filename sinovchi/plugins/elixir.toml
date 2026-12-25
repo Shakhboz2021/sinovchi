@@ -1,0 +1,24 @@
+[plugin]
+name = "elixir"
+api = 1
+description = "Elixir: mix test (Phoenix ham), mix format"
+module = "sinovchi.drivers.elixir"
+
+[stack]
+markers = ["mix.exs"]
+priority = 72
+expected = ["be.unit"]
+notes = ["Elixir: deps/ bo'lmasa avval mix deps.get (Sinovçi o'rnatmaydi)"]
+
+[stack.kinds."be.unit"]
+cmd = ["mix", "test", "--trace", "--no-color"]
+parser = "mix-test"
+
+[stack.kinds."be.static"]
+cmd = ["mix", "format", "--check-formatted"]
+parser = "exit"
+
+[parsers.mix-test]
+source = "log"
+produces = "tests"
+function = "parse_mix_test"

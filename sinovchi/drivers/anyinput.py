@@ -18,6 +18,7 @@ import xml.parsers.expat
 import zipfile
 from collections import Counter
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 from ..redact import luhn_ok, redact
@@ -30,7 +31,7 @@ BIG = 50 * 1024 ** 2
 MAX_CASES = 200
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "build", "target", "dist", ".dart_tool", ".gradle", ".idea", "Pods",
              "__pycache__", ".sinovchi", ".venv", "venv", ".build", "DerivedData", ".next", ".tox", ".mypy_cache", ".ruff_cache"}
-SAMPLE_DIR = re.compile(r"(^|/)[^/]*\b_*(tests?|specs?|fixtures?|mocks?|examples?|samples?|testdata|docs?)_*\b[^/]*/", re.I)
+SAMPLE_DIR = re.compile(r"(^|/)[^/]*\b_*(tests?|specs?|fixtures?|mocks?|examples?|samples?|demos?|testdata|docs?)_*\b[^/]*/|^t/", re.I)      # t/ — Perl testlari
 SAMPLE_FILE = re.compile(r"(^|[/_.-])(tests?|spec|fixtures?|mocks?|example|sample)[_.-][^/]*$|[_.-](tests?|spec|example|sample)\.[^/]*$", re.I)
 ZIP_EXT = {".zip", ".jar", ".war", ".ear", ".aar", ".apk", ".aab", ".ipa", ".whl", ".docx", ".xlsx", ".pptx", ".epub"}
 
@@ -64,7 +65,7 @@ def list_files(root: Path) -> tuple:
 
 def is_env(p: Path) -> bool:
     n = p.name.lower()
-    return n == ".env" or (n.startswith(".env.") and not n.endswith((".example", ".sample", ".template", ".dist")))
+    return n == ".env" or (n.startswith(".env.") and not re.search(r"[.-](?:example|sample|template|dist|demo)(?:[.-]|$)", n))
 
 
 def is_sample(where: str) -> bool:
@@ -194,6 +195,7 @@ TOKENS = [
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{16,}")),
 ]
 URL_CRED = re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@'\"<>{}$]+:([^/\s:@'\"<>{}$]{4,})@")
+RESERVED = re.compile(r"(?i)(?:[\w-]+\.)*(?:example(?:\.(?:com|net|org))?|test|invalid|localhost)(?=[:/?#'\"\s]|$)|127\.0\.0\.1\b")      # RFC 2606, 6761: haqiqiy server emas
 ASSIGN = re.compile(r"""(?i)["']?\b[\w.-]*(password|passwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|token)["']?"""
                     r"""\s*(?::|=|=>|:=)\s*["']([^"'\s]{8,})["']""")
 PLACEHOLDER = re.compile(r"(?i)example|changeme|change_me|placeholder|dummy|sample|your|xxx|\*\*\*|\.\.\.|<|\$\{|\{\{|%\(|"
@@ -226,7 +228,7 @@ def scan_line(line: str, generic: bool = True) -> list:
     if not generic:
         return out
     m = URL_CRED.search(line)
-    if m and not PLACEHOLDER.search(m.group(1)):
+    if m and not PLACEHOLDER.search(m.group(1)) and not RESERVED.match(line[m.end():]):
         out.append(("error", "url-parol"))
     if not out:
         for m in ASSIGN.finditer(line):
@@ -304,13 +306,16 @@ def secrets(root: Path) -> tuple:
     files, full = list_files(root)
     is_git = root.is_dir() and (root / ".git").exists()
     found, scanned, large, envs = [], 0, 0, 0
+    symfony = (root / "symfony.lock").is_file()
     for f in files:
         r = rel(f, root)
         if is_env(f):
             envs += 1
             if is_git and _tracked(root, f):
-                found.append(("error", "env-git'da", r, ".env git'da kuzatilyapti (ichi o'qilmadi). `git rm --cached`, "
-                              ".gitignore va ichidagi sirlarni almashtirish kerak."))
+                usual = symfony and not f.name.endswith(".local")      # Symfony sirsiz standart qiymatlarni shu fayllarda saqlaydi, sirlar .env.local da
+                found.append(("warning" if usual or is_sample(r) else "error", "env-git'da", r,
+                              ".env git'da kuzatilyapti (ichi o'qilmadi). " + ("Symfony'da bu odatiy, lekin ichida haqiqiy sir bo'lmasin." if usual else
+                              "`git rm --cached`, .gitignore va ichidagi sirlarni almashtirish kerak.")))
             continue
         if KEY_FILES.search(f.name):
             found.append(("info" if is_sample(r) else "warning", "kalit-fayli", r,
@@ -348,8 +353,9 @@ def secrets(root: Path) -> tuple:
 
 IMAGES = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",), ".gif": (b"GIF8",), ".webp": (b"RIFF",)}
 XML_EXT = {".xml", ".svg", ".plist", ".xsd", ".xsl", ".storyboard", ".xib"}
-JSONC = re.compile(r"(^|/)(tsconfig|jsconfig)[^/]*\.json$|(^|/)\.vscode/|\.eslintrc|devcontainer\.json$")
+JSONC = re.compile(r"(^|/)(tsconfig|jsconfig)[^/]*\.json$|(^|/)\.(?:vscode|fleet)/|\.eslintrc|devcontainer\.json$")
 CONFLICT = re.compile(r"^<<<<<<< .*?^=======$.*?^>>>>>>> ", re.S | re.M)
+NEW_BASH = re.compile(r"\[\[ -v |declare -[gAn]|\b(?:mapfile|readarray)\b|\$\{\w+(?:\^\^?|,,?|@[QEPAa])\}|\|&|;;&|\bcoproc\b")      # bash 4+, macOS'dagi 3.2 tanimaydi
 SHELL_BANG = re.compile(r"^#!.*\b(zsh|fish|csh|tcsh|ksh)\b")
 
 
@@ -366,11 +372,21 @@ def _tool(cmd: list) -> str:
     return next((x for x in lines if "Error" in x or "syntax" in x), lines[0] if lines else f"kod {p.returncode}").replace(cmd[-1], Path(cmd[-1]).name)[:400]
 
 
+@lru_cache(maxsize=4)
+def _old_bash(bash: str) -> bool:
+    try:
+        v = subprocess.run([bash, "-c", "echo ${BASH_VERSINFO[0]}"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return not v.strip().isdigit() or int(v) < 4
+
+
 def _xml(b: bytes):
     p = xml.parsers.expat.ParserCreate()
 
-    def entity(*_a):
-        raise ValueError("XML ichida ENTITY e'lon qilingan — xavfsizlik uchun o'qilmadi")
+    def entity(_name, _param, value, _base, system, *_a):
+        if value is None or system or "&" in value or len(value) > 1000:      # tashqi yoki ichma-ich: XXE va «billion laughs»
+            raise ValueError("XML tashqi yoki ichma-ich ENTITY e'lon qilgan — xavfsizlik uchun o'qilmadi (CWE-611, CWE-776)")
     p.EntityDeclHandler = entity
     p.Parse(b, True)
 
@@ -429,10 +445,12 @@ def check_format(p: Path, r: str, node: str | None = None, bash: str | None = No
     else:
         return None
     raw = p.read_bytes()
-    if b"{{" in raw and b"}}" in raw and kind != ".py" or b"{%" in raw:
+    if b"{{" in raw and b"}}" in raw and kind != ".py" or b"{%" in raw or b"<%" in raw and ext not in XML_EXT or re.search(rb"\$(?:if|for|endif|endfor)[($]", raw):
         return None                                      # shablon (Jinja, Helm …)
-    if ext in XML_EXT and raw.startswith(b"bplist"):
-        return None
+    if ext in XML_EXT and (raw.startswith(b"bplist") or not re.search(rb"<[A-Za-z_]", re.sub(rb"<!--.*?-->", b"", raw, flags=re.S)) and b"$" in raw):
+        return None                                      # binary plist yoki faqat izohdan iborat sarlavha shabloni
+    if kind == ".py" and re.match(rb"#!(?!.*python)", raw):
+        return None                                      # nomi .py, lekin boshqa tilda (masalan binstub)
     try:
         if kind == "JSON":
             json.loads(raw.decode("utf-8-sig"), parse_constant=_no_constant)
@@ -443,7 +461,9 @@ def check_format(p: Path, r: str, node: str | None = None, bash: str | None = No
                 warnings.simplefilter("ignore")
                 ast.parse(raw)
         elif kind == "sh":
-            return "" if SHELL_BANG.match(raw[:200].decode("utf-8", "replace")) else _tool([bash, "-n", str(p)])
+            text = raw.decode("utf-8", "replace")
+            err = "" if SHELL_BANG.match(text[:200]) else _tool([bash, "-n", str(p)])
+            return None if err and NEW_BASH.search(text) and _old_bash(bash) else err
         elif kind == "js":
             return _tool([node, "--check", str(p)])
         else:

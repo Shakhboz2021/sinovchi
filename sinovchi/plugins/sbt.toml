@@ -1,0 +1,14 @@
+# Scala: sbt JUnit hisobotini o'zi yozadi (JUnitXmlReportPlugin, sukut bo'yicha yoqilgan).
+[plugin]
+name = "sbt"
+api = 1
+description = "Scala: sbt test (Play ham)"
+
+[stack]
+markers = ["build.sbt"]
+priority = 15
+expected = ["be.unit"]
+
+[stack.kinds."be.unit"]
+cmd = ["sbt", "-batch", "-Dsbt.color=false", "test"]
+reports = ["target/test-reports/*.xml", "**/target/test-reports/*.xml"]

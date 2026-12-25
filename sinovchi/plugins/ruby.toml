@@ -1,0 +1,26 @@
+[plugin]
+name = "ruby"
+api = 1
+description = "Ruby: RSpec, Minitest (Rails), RuboCop yoki Standard"
+module = "sinovchi.drivers.ruby"
+
+[stack]
+markers = ["Gemfile", "*.gemspec"]
+priority = 45                # Rails'da package.json ham bo'lishi mumkin: asosiysi Ruby
+function = "detect"
+expected = ["be.unit", "be.static"]
+
+[parsers.rspec]
+source = "report"
+produces = "tests"
+function = "parse_rspec"
+
+[parsers.minitest]
+source = "log"
+produces = "tests"
+function = "parse_minitest"
+
+[parsers.rubocop]
+source = "log"
+produces = "findings"
+function = "parse_rubocop"

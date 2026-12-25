@@ -143,7 +143,8 @@ class AnyInputTest(TmpHome):
         marker = self.tmp / "ishladi"
         bad = {"a.json": "{,}", "b.toml": "a = ", "c.xml": "<a>", "d.py": "def (:\n", "e.sh": f"touch {marker}\nif then\n",
                "f.zip": "zip emas", "g.pdf": "x", "h.png": "x", "i.txt": "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n",
-               "j.xml": '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'}
+               "j.xml": '<!DOCTYPE a [<!ENTITY x "y"><!ENTITY z "&x;&x;">]><a>&z;</a>',
+               "k.svg": '<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/hosts">]><a>&x;</a>'}
         good = {"ok.json": "{}", "ok.toml": "a = 1", "ok.xml": "<a/>", "ok.py": f"open({str(marker)!r}, 'w')\n", "ok.sh": "echo 1\n",
                 "tsconfig.json": "{ // izoh\n}", "chart.json": "{{ .Values }}"}
         for n, t in {**bad, **good}.items():

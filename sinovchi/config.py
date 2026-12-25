@@ -18,7 +18,7 @@ APP_TARGETS = ("apk", "aab", "ipa", "ios-app")
 OPTION_KEYS = {"select": str, "test_dir": str, "arb_dir": str, "template": str, "allow_same": list, "exclude": list, "private": list, "mirrors": list,
                "allow": list, "deny": list, "min": int, "max": int, "minutes": int, "times": int}
 SELECTS = ("unit", "widget", "golden", "all")
-REQUIRES = ("docker", "node_modules")
+REQUIRES = ("docker", "node_modules", "vendor")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "*")
 
 DEFAULT_HOSTS = ["localhost", "127.0.0.1", "::1"]

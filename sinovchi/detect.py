@@ -1,9 +1,13 @@
 """Repo'dan aniqlash: steklar plaginlardan (sinovchi.plugins), test turlari va buyruqlar taklifi. Faqat o'qiydi."""
 from pathlib import Path
 
-from . import plugins
+from . import levels, plugins
+from .kinds import base
 
-_SKIP_DIRS = {".git", ".sinovchi", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods"}
+TESTS = {k for _, kinds in levels.TESTS for k in kinds}
+
+_SKIP_DIRS = {".git", ".sinovchi", "build", "target", "node_modules", ".dart_tool", ".gradle", ".idea", "Pods",
+              "vendor", "venv", ".venv", "_build", "site-packages"}
 
 
 def _matches(repo: Path, markers) -> bool:
@@ -38,7 +42,7 @@ def detect(repo: Path, skip=()) -> dict:
     Repo'dagi barcha steklar topiladi; `skip` — tekshirilmaydigan steklar (monorepo'da ildiz allaqachon qamraganlar).
     """
     repo = Path(repo).expanduser().resolve()
-    res = {"path": str(repo), "stack": "other", "stacks": [], "notes": [], "kinds": {}}
+    res = {"path": str(repo), "stack": "other", "stacks": [], "tested": [], "notes": [], "kinds": {}}
     if not repo.is_dir():
         res["notes"].append("papka topilmadi")
         return res
@@ -52,6 +56,8 @@ def detect(repo: Path, skip=()) -> dict:
         if d.get("failed"):
             continue
         res["stacks"].append(st["name"])
+        if any(base(k) in TESTS for k in d["kinds"]) or not st["function"]:      # to'liq TOML'dagi stek ichki papkalarni ham o'zi oladi
+            res["tested"].append(st["name"])
         for kid, k in d["kinds"].items():
             res["kinds"][kid if kid not in res["kinds"] else f"{kid}:{st['name']}"] = k
     if res["stacks"]:
@@ -75,7 +81,7 @@ def projects(root: Path, depth: int = 2) -> list:
     root = Path(root).expanduser().resolve()
     top = detect(root)
     out = [("", top)] if top["stacks"] else []
-    covered = tuple(top["stacks"])
+    covered = tuple(top["tested"])                         # ildizda testi topilmagan stek ichki papkalarda qidiriladi
     markers = [m for _, st in plugins.registry().stacks() for m in st["markers"]]
 
     def walk(d: Path, lvl: int):
@@ -84,11 +90,11 @@ def projects(root: Path, depth: int = 2) -> list:
         except OSError:
             return
         for e in entries:
-            if e.name in _SKIP_DIRS or e.name.startswith(".") or e.is_symlink() or _flutter_shell(e):
+            if e.name in _SKIP_DIRS or (e.name == "deps" and (d / "mix.exs").is_file()) or e.name.startswith(".") or e.is_symlink() or _flutter_shell(e):
                 continue
             if _matches(e, markers):
                 sub = detect(e, skip=covered)
-                if sub["stacks"]:
+                if sub["stacks"] and (sub["kinds"] or not set(sub["stacks"]) <= set(top["stacks"])):
                     if e.name == "android" and (d / "pubspec.yaml").is_file():     # faqat ilova moduli, plaginlarniki emas
                         for k in sub["kinds"].values():
                             k["cmd"] = [":app:test" if x == "test" else x for x in k.get("cmd", [])]

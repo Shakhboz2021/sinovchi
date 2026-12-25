@@ -69,7 +69,8 @@ def parse_unittest(text: str, repo=None) -> list:
                 lines[i].startswith(_SEP_DASH) and i + 1 < len(lines) and lines[i + 1].startswith("Ran ")):
             body.append(lines[i])
             i += 1
-        msg = redact("\n".join(body).strip())[:MSG_LIMIT]
+        cut = next((n for n, x in enumerate(body[:5]) if x.startswith(_SEP_DASH)), -1)      # test izohi (docstring) sabab emas
+        msg = redact("\n".join(body[cut + 1:]).strip())[:MSG_LIMIT]
         st = {"FAIL": "failed", "ERROR": "error", "UNEXPECTED SUCCESS": "failed"}[b.group(1)]
         c = cases.get(key)
         if c is None:
@@ -159,9 +160,17 @@ def test_dir(repo: Path) -> str | None:
     return None
 
 
+def django_tests(repo: Path) -> bool:
+    """`manage.py test` topadigan fayllar: ilova papkalaridagi test*.py (virtual muhitlar hisobga olinmaydi)."""
+    if "django" not in _text(repo / "manage.py").lower():
+        return False
+    apps = [d for d in repo.iterdir() if d.is_dir() and not d.name.startswith(".") and not (d / "pyvenv.cfg").is_file() and d.name != "node_modules"]
+    return any(any(d.glob(pat)) for d in [repo, *apps] for pat in ("test*.py", "tests/**/test*.py", "*/test*.py", "*/tests/**/test*.py"))
+
+
 def is_python(repo: Path) -> bool:
     return any((repo / m).is_file() for m in PY_MARKERS) or any(repo.glob("requirements*.txt")) \
-        or test_dir(repo) is not None
+        or test_dir(repo) is not None or django_tests(repo)
 
 
 def interpreter(repo: Path) -> str:
@@ -226,6 +235,9 @@ def detect(repo: Path):
     if uses_pytest(repo):
         res["kinds"]["be.unit"] = {"cmd": [py, "-m", "pytest", "-v", "-rfE", "-p", "no:cacheprovider"],
                                    "parser": "pytest", "env": env}
+    elif django_tests(repo):
+        res["kinds"]["be.unit"] = {"cmd": [py, "manage.py", "test", "-v", "2"], "parser": "unittest", "env": env}
+        res["notes"].append("Django: testlar uchun baza kerak bo'lishi mumkin (DATABASES sozlamasi), test bazasi run'dan keyin o'chadi")
     elif tdir:
         res["kinds"]["be.unit"] = {"cmd": [py, "-m", "unittest", "discover", "-s", tdir, "-v"],
                                    "parser": "unittest", "env": env}

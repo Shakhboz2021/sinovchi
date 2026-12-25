@@ -1,0 +1,12 @@
+# C/C++: build ham, hisobot ham natija papkasida ({out}), repo'da iz qolmaydi. CTest JUnit yozadi (CMake 3.21+).
+[plugin]
+name = "cmake"
+api = 1
+description = "C/C++: CMake va CTest"
+module = "sinovchi.drivers.cmake"
+
+[stack]
+markers = ["CMakeLists.txt"]
+priority = 75
+function = "detect"
+expected = ["be.unit"]

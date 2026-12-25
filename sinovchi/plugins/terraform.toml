@@ -1,0 +1,14 @@
+# `terraform test` haqiqiy bulutda resurs ochishi mumkin: taklif qilinmaydi. Format tekshiruvi tarmoqqa ham, bulutga ham chiqmaydi.
+[plugin]
+name = "terraform"
+api = 1
+description = "Terraform: format tekshiruvi"
+
+[stack]
+markers = ["*.tf"]
+priority = 95
+notes = ["Terraform: terraform test bulutda haqiqiy resurs ochishi mumkin, shuning uchun qo'shilmadi"]
+
+[stack.kinds."be.static"]
+cmd = ["terraform", "fmt", "-check", "-recursive", "-diff"]
+parser = "exit"

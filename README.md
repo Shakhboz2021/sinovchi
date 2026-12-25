@@ -298,7 +298,7 @@ pytest — `pytest.ini`, `conftest.py`, `[tool.pytest…]` yoki bog'liqliklarda 
 repo = "web"
 cmd = ["pnpm", "exec", "vitest", "run", "--reporter=json"]   # jest: ["npx", "--no-install", "jest", "--json", "--ci"]
 parser = "jest-json"                                          # natija logdan; boshqa runner — `npm test`, parser = "exit"
-requires = ["node_modules"]       # bog'liqliklar o'rnatilmagan bo'lsa — «error»; Sinovçi o'zi o'rnatmaydi
+requires = ["node_modules"]       # PHP uchun "vendor"; bog'liqliklar o'rnatilmagan bo'lsa — «error»; Sinovçi o'zi o'rnatmaydi
 
 [kinds."web.static"]
 repo = "web"
@@ -319,7 +319,27 @@ va `be.static` (`go vet ./...`).
 | `*.sln`, `*.csproj` | `be.unit` | `dotnet test --logger trx` | `trx` — `**/TestResults/*.trx` |
 | `Package.swift` | `be.unit`, faqat iOS paketi — `mob.unit` | `swift test --parallel --xunit-output .build/sinovchi-xunit.xml`; faqat iOS paketi — `xcodebuild test -scheme <Nom>-Package` | `swift` — JUnit + XCTest log'idan sabab; `xcodebuild` |
 
-`target/`, `TestResults/`, `.build/` `.gitignore` da bo'lmasa — natija «error» (repo'da iz qoldi). `.xcodeproj` (xcodebuild) hali yo'q.
+`target/`, `TestResults/`, `.build/` `.gitignore` da bo'lmasa — natija «error» (repo'da iz qoldi).
+
+### PHP, Ruby, C/C++, Elixir, Deno, Scala, Terraform, Django
+
+| Belgi | Tur | Buyruq | Parser |
+|---|---|---|---|
+| `composer.json` | `be.unit` | `vendor/bin/phpunit` yoki `vendor/bin/pest` | JUnit |
+| `composer.json` + PHPStan yoki Larastan | `be.static` | `vendor/bin/phpstan analyse` | `phpstan` |
+| `Gemfile` + `spec/` | `be.unit` | `bundle exec rspec` | `rspec` |
+| `Gemfile` + `bin/rails`, `test/` | `be.unit` | `bin/rails test -v` | `minitest` |
+| `Gemfile` + RuboCop yoki Standard | `be.static` | `bundle exec rubocop` yoki `standardrb` | `rubocop` |
+| `CMakeLists.txt`, ichida testlar bor | `be.unit` | `cmake`, so'ng `ctest` (3.21+) | JUnit |
+| `mix.exs` | `be.unit`, `be.static` | `mix test --trace`, `mix format --check-formatted` | `mix-test`, `exit` |
+| `deno.json` | `be.unit`, `be.static` | `deno test -A`, `deno lint --json` | JUnit, `deno-lint` |
+| `build.sbt` | `be.unit` | `sbt test` | JUnit |
+| `*.tf` | `be.static` | `terraform fmt -check` | `exit` |
+| `manage.py` (pytest sozlanmagan) | `be.unit` | `python3 manage.py test -v 2` | `unittest` |
+
+`terraform test` qo'shilmaydi: u bulutda haqiqiy resurs ochishi mumkin.
+Buyruqdagi `{out}` — har run uchun repo'dan tashqaridagi vaqtinchalik papka: hisobot va build shu yerga tushadi, repo'da iz qolmaydi.
+Hisobot chiqmasa, natijada vositaning o'z sababi (birinchi kompilyator xatosi yoki oxirgi satr) ko'rinadi.
 
 ### Python statik tahlili
 

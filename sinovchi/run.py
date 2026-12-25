@@ -11,6 +11,7 @@ import shutil
 import signal
 import sys
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import replace
@@ -113,11 +114,15 @@ def _exec(k: KindConf, cwd: Path, log: Path):
             _LIVE.discard(proc)
 
 
-def _fresh_reports(repo: Path, patterns, since: float) -> list:
+OUT = "{out}"                                              # buyruq va reports da: repo'dan tashqaridagi vaqtinchalik papka
+
+
+def _fresh_reports(repo: Path, patterns, since: float, place: Path | None = None) -> list:
     """Shu run'da yozilgan hisobot fayllari (eskilari hisobga olinmaydi)."""
     out, seen = [], set()
     for pat in patterns:
-        for p in sorted(repo.glob(pat)):
+        inside = pat.removeprefix(OUT + "/")
+        for p in sorted((place if inside != pat and place else repo).glob(inside)):
             if p.is_file() and p not in seen:
                 try:
                     if p.stat().st_mtime >= since - 1:
@@ -286,6 +291,25 @@ def _full_record(k: KindConf, s: results.Suite, repo: Path) -> dict:
 
 
 def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="") -> results.Suite:
+    """Buyruq `{out}` so'rasa, unga vaqtinchalik papka beriladi: hisobot va build repo'da iz qoldirmaydi, run'dan keyin o'chadi."""
+    if not any(OUT in c for c in k.cmd):
+        return _once(cfg, k, run_dir, before, files, tag)
+    with tempfile.TemporaryDirectory(prefix="sinovchi-out-", ignore_cleanup_errors=True) as d:
+        place = Path(d).resolve()
+        return _once(cfg, replace(k, cmd=[c.replace(OUT, str(place)) for c in k.cmd]), run_dir, before, files, tag, place)
+
+
+def _last_line(log: Path) -> str:
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    lines = [x.strip() for x in re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text).splitlines() if x.strip()]
+    built = next((x for x in lines if re.search(r":\d+: (?:fatal )?error:", x)), "")      # kompilyator: oxirgi satr emas, birinchi xato muhim
+    return (built or lines[-1])[:200] if lines else ""
+
+
+def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", place=None) -> results.Suite:
     """Buyruqni bir marta bajarib, natijani o'qiydi (gitguard tekshiruvisiz)."""
     repo = cfg.repos[k.repo]
     test_dir = k.options.get("test_dir", "test")
@@ -297,6 +321,8 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         k = replace(k, cmd=list(k.cmd) + list(files))
     else:
         suite.cmd = redact(shlex.join(k.cmd))
+    if place:                                              # ko'rsatiladigan buyruq har run'da bir xil va qo'lda yuritsa bo'ladi
+        suite.cmd = suite.cmd.replace(str(place), "/tmp/sinovchi-out")
     logs = run_dir / "logs"
     logs.mkdir(exist_ok=True)
     log = logs / f"{fid}.log"
@@ -341,7 +367,7 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
     elif spec["source"] == "report":
         dest = run_dir / "reports" / fid
         parsed_any = False
-        for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0)):
+        for i, rp in enumerate(_fresh_reports(repo.path, k.reports, t0, place)):
             try:
                 got = plugins.function(pl, spec["function"])(rp, repo.path)
                 if produces == "tests":
@@ -381,8 +407,9 @@ def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag=""
         suite.status, suite.message = "error", "; ".join(problems)
     elif not cases:
         suite.status = "error"
-        what = f"hisobot topilmadi ({', '.join(k.reports)})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
-        suite.message = f"{what}; chiqish kodi {code}" + (f"; {'; '.join(problems)}" if problems else "")
+        what = f"hisobot topilmadi ({', '.join(k.reports).replace(OUT + '/', '')})" if k.reports else f"natija logdan o'qilmadi (log: {suite.log})"
+        said = _last_line(log) if code else ""             # sabab odatda oxirgi satrda: «bundler: command not found»
+        suite.message = f"{what}; chiqish kodi {code}" + (f"; sababi: {said}" if said else "") + (f"; {'; '.join(problems)}" if problems else "")
     elif k.parser == "dart-analyze" or produces == "findings":
         suite.status = results.suite_status(cases)
         suite.message = "; ".join(filter(None, [static_msg] + problems))
@@ -447,6 +474,9 @@ def _run_kind(cfg: Config, k: KindConf, run_dir: Path, ctx_cache=None, only=None
         suite.status = "error"
         suite.message = ("bog'liqliklar o'rnatilmagan (node_modules yo'q) — avval npm ci / pnpm install / yarn install; "
                          "Sinovçi o'zi o'rnatmaydi")
+        return suite
+    if "vendor" in k.requires and not (repo.path / "vendor").is_dir():
+        suite.status, suite.message = "error", "bog'liqliklar o'rnatilmagan (vendor yo'q) — avval composer install; Sinovçi o'zi o'rnatmaydi"
         return suite
     if "docker" in k.requires:
         ok, why = docker_ok()
