@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tekshirilgan loyihalar ma'lumoti, sir yoki iz qolgan bo'lsa push to'xtaydi.
+exec python3 "$(git rev-parse --show-toplevel)/scripts/scan.py" "$(git rev-parse --show-toplevel)"

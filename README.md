@@ -511,4 +511,8 @@ ularsiz to'liq ishlaydi: Loyihaçi plagini — [`adapters/loyihachi/README.md`](
 ```bash
 python3 -m unittest discover -s tests -q
 python3 scripts/scan.py
+git config core.hooksPath scripts/hooks      # bir marta: push oldidan skaner o'zi yuradi
 ```
+Tekshirilgan loyihalar ma'lumoti bu repo'ga tushmaydi: sozlama `~/.config/sinovchi`, natijalar `~/.local/share/sinovchi`, xarita esa loyihaning
+o'z `.sinovchi` papkasida turadi (u o'zini git'dan yashiradi). Skaner ulangan loyihalar nomini shu kompyuterdagi sozlamadan olib, fayllar va hali
+yuborilmagan commit'lardan qidiradi; topilsa, push to'xtaydi.
