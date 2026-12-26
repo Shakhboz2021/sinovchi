@@ -51,6 +51,25 @@ class NodeTest(Js):
         self.assertEqual(self.check()["verdict"], "buzdi")
         self.assertEqual(self.left(), [])
 
+    def test_suite_failing_before_hides_a_new_failure(self):
+        old = "require('node:test').test('eski', () => { throw new Error('eski'); });\n"
+        self.commit("yiqilgan", {"test/old.test.js": old})
+        self.commit("buz", {"cart.js": CART.replace("/ 2 * n", "/ 2")})
+        e = self.check()
+        self.assertEqual((e["verdict"], len(e["still"]), len(e["why"])), ("tekshirilmagan", 1, 1))
+        self.assertIn("ota commit'da ham yiqilgan, testlari esa alohida ko'rinmaydi", e["why"][0])
+        self.commit("tuzat", {"cart.js": CART, "test/old.test.js": ""})
+        self.assertEqual(self.check()["verdict"], "buzmadi")
+
+    def test_only_deleted_lines_in_a_file_that_ran(self):
+        test = TEST.replace("require('../cart')", "require(['..', 'cart'].join('/'))")      # importdan ko'rinmaydi
+        self.commit("yashirin", {"test/cart.test.js": test, "cart.js": "let x = 1;\n" + CART, "idle.js": "exports.a = 1;\nexports.b = 2;\n"})
+        self.commit("ochir", {"cart.js": CART})
+        e = self.check()
+        self.assertEqual((e["verdict"], e["why"], e["lines"]["deleted"]), ("buzmadi", [], ["cart.js"]))
+        self.commit("yurmagan", {"idle.js": "exports.a = 1;\n"})
+        self.assertEqual(self.check()["why"], ["o'zgargan kodga bog'langan test importlardan topilmadi: idle.js"])
+
     def test_ac3_original_modules_are_not_written(self):
         dirty = TEST + "require('node:fs').writeFileSync(require('node:path').join(__dirname, '../node_modules/twice/index.js'), 'module.exports = 1');\n"
         self.commit("yoz", {"test/cart.test.js": dirty})
@@ -144,6 +163,12 @@ class V8Test(unittest.TestCase):
         k = config.KindConf(id="be.unit", repo="app", cmd=["npx", "jest", "--coverage"])
         self.assertEqual(lines._js_plug(k, Path("/yoq"), Path("/yoq")), (None, "buyruqda o'z qamrov sozlamasi bor"))
 
+    def test_used_needs_a_line_that_ran(self):
+        for f, no, yes in (("a.ts", ("s", 1, 0, 1, 9, False), ("s", 2, 0, 2, 9, True)), ("a.go", (1, 1, False, "l"), (2, 2, True, "l"))):
+            ext = f[1:] if f.endswith(".go") else ".js"
+            self.assertEqual([lines.used(f, {ext: {f: m}}) for m in (set(), {no}, {no, yes})], [False, False, True])
+        self.assertEqual([lines.used("a.py", x) for x in ({}, {".py": {"a.py": {(1, 1, "f")}}})], [False, True])
+
     def test_unfinished_record_is_skipped(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -212,12 +237,24 @@ class Tool(Js):
         self.assertEqual(self.git("status", "--porcelain"), "")
 
 
+    def own_list(self):
+        self.commit("teng", {"src/cart.ts": self.TS.replace("p * n", "n * p"), "src/idle.ts": "export const a = 1;\n", "src/(id).ts": "export const id = 1;\n",
+                             "test/id.test.ts": self.HEAD + 'import { id } from "../src/(id)";\ntest("id", () => { expect(id).toBe(1); });\n'})
+        e = self.check()
+        self.assertEqual((e["lines"]["ran"], e["lines"]["unmeasured"], e["why"]), (2, [], ["o'zgargan satr testda yurgani ko'rinmadi: src/idle.ts:1"]))
+
+
 @unittest.skipUnless((SAMPLES / "jest/node_modules").is_dir(), "SINOVCHI_TEST_JS da jest yo'q")
 class JestTest(Tool):
     CMD, PARSER, NAME = ["npx", "--no-install", "jest", "--json", "--ci"], "jest-json", "jest"
 
     def test_verdicts(self):
         self.verdicts()
+
+    def test_own_file_list_does_not_hide_the_change(self):
+        p = json.loads((self.app / "package.json").read_text(encoding="utf-8"))
+        self.commit("royxat", {"package.json": json.dumps({**p, "jest": {"collectCoverageFrom": ["lib/**"]}})})
+        self.own_list()
 
     def test_own_threshold_does_not_fail_the_run(self):
         p = json.loads((self.app / "package.json").read_text(encoding="utf-8"))
@@ -232,6 +269,10 @@ class VitestTest(Tool):
 
     def test_verdicts(self):
         self.verdicts()
+
+    def test_own_file_list_does_not_hide_the_change(self):
+        self.commit("royxat", {"vitest.config.js": "export default { test: { coverage: { include: ['src/**/'] } } };\n"})
+        self.own_list()
 
     def test_own_threshold_does_not_fail_the_run(self):
         self.commit("chegara", {"vitest.config.js": "export default { test: { coverage: { thresholds: { lines: 100, functions: 100 } } } };\n"})

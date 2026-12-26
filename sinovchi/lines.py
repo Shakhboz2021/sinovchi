@@ -300,6 +300,13 @@ def _js_plug(k, repo: Path, out: Path):
     return replace(k, cmd=[*k.cmd, *add]), ""
 
 
+def _js_only(k, files):
+    """O'zgargan fayllar loyihaning o'z qamrov ro'yxatidan tashqarida qolsa ham o'lchansin. Nomi bo'yicha: ildiz har paketda boshqa."""
+    flag = "--coverage.include=" if "--coverage.enabled" in k.cmd else "--collectCoverageFrom=" if "--coverageReporters=json" in k.cmd else ""
+    names = sorted({re.sub(r"[^\w.-]", "?", PurePosixPath(f).name) for f in files if PurePosixPath(f).suffix in JS})
+    return replace(k, cmd=[*k.cmd, *(f"{flag}**/{n}" for n in names)]) if flag else k
+
+
 def _js_read(out: Path, repo: Path) -> dict:
     """Jest/Vitest: {("s"|"f", boshi, ustuni, oxiri, ustuni, yurganmi)}; V8: ("L", satr, blok boshi, …, yurganmi)."""
     got, root = {}, repo.resolve()
@@ -411,8 +418,8 @@ def reason(ext: str) -> str:
     return TOOLS[family(ext)][3] if family(ext) in TOOLS else "bu tilda satrlar o'lchanmaydi"
 
 
-def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
-    """(o'lchov ulangan turlar, [(kengaytma, repo papkasi, yozuv papkasi)], {kengaytma: nega o'lchanmaydi})."""
+def plan(kinds: dict, repos: dict, suffixes: set, out: Path, files=()) -> tuple:
+    """`files` — o'zgargan kod fayllari. Javobi: (o'lchov ulangan turlar, [(kengaytma, repo papkasi, yozuv papkasi)], {kengaytma: nega o'lchanmaydi})."""
     kinds, jobs, why = dict(kinds), [], {}
     for i, k in kinds.items():
         if k.driver != "command" or "static" in k.kind:
@@ -423,7 +430,7 @@ def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
             if new is None:
                 why.setdefault(ext, reason)
             else:
-                kinds[i] = new
+                kinds[i] = _js_only(new, files) if ext == ".js" else new
                 jobs.append((ext, repos[k.repo].path, where))
     return kinds, jobs, why
 
@@ -446,6 +453,13 @@ def seen(jobs: list, root: Path) -> tuple:
         for f, marks in part.items():
             got.setdefault(ext, {}).setdefault(f if f == RAW else (pre / f).as_posix(), set()).update(marks)
     return got, {e: w for e, w in why.items() if e not in got}
+
+
+def used(f: str, got: dict) -> bool:
+    """Faylning birorta satri testda yurganmi."""
+    ext = family(PurePosixPath(f).suffix)
+    marks = got.get(ext, {}).get(f, ())
+    return bool(marks) if ext == ".py" else any(m[-1] if ext == ".js" else m[2] for m in marks)
 
 
 def look(root: Path, f: str, nums: list, got: dict) -> Look | None:

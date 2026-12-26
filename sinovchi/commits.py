@@ -25,7 +25,7 @@ READERS = {"inventory", "secrets", "formats", "sast", "deps", "infra", "license"
 CODE = set(study.LANGS) - study.NOT_LOGIC
 GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX")
 SCHEMA = 1
-RULE = "satr2"                                           # hukm qoidasi o'zgarsa almashadi: eski hukm qayta ishlatilmaydi
+RULE = "satr3"                                           # hukm qoidasi o'zgarsa almashadi: eski hukm qayta ishlatilmaydi
 
 
 class CommitError(Exception):
@@ -202,6 +202,11 @@ def _tests(data: dict) -> dict:
     return {baseline.label(k): v for k, v in baseline._cases(data).items() if " @ " not in k[3]}
 
 
+def _whole(suite: dict) -> bool:
+    """Yiqilgan va natijasi faqat buyruqning chiqish kodi: qaysi test yiqilgani noma'lum."""
+    return [(c["name"], c["status"]) for c in suite["cases"]] == [(suite.get("cmd"), "failed")]
+
+
 def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None, loose=((), ()), packages: bool = True,
           missed=()) -> dict:
     """Ikki natijadan hukm. `commands` — loyihaning o'z testlari (tur, repo); `again` — yiqilganlar qayta yurgan natija;
@@ -232,6 +237,9 @@ def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None
             else:
                 out["new"].append(x)
         out["fixed"], out["stopped"] = d["fixed"], d["stopped"]
+        for (kind, repo), s in pair.items():             # butun to'plam bitta natija: ichida yangi xato qo'shilgani ko'rinmaydi
+            if (kind, repo) in commands and _whole(s) and any(_whole(b) and (b["kind"], b["repo"]) == (kind, repo) for b in base["suites"]):
+                gaps.append(f"{kind} ({repo}) ota commit'da ham yiqilgan, testlari esa alohida ko'rinmaydi: yangi xato qo'shilganini bilib bo'lmaydi")
         out["still"] += d["still_failing"]
         out["flaky"] += [x for x in d["flaky"] if x not in out["flaky"]]
         ran = {p for p, s in pair.items() if s["status"] != "error"}
@@ -263,8 +271,8 @@ def _touched(clone: Path, c: dict, changed: list, new: dict, got: dict, why: dic
             sums["unmeasured"].append(f"{f}: " + (why.get(lines.family(ext)) or lines.reason(ext)))
             rest.append(f)
             continue
-        if gone and not r.ran + r.missed:
-            rest.append(f)                               # faqat o'chirilgan: o'chgan satrni o'lchab bo'lmaydi
+        if gone and not r.ran + r.missed and not lines.used(f, got):
+            rest.append(f)                               # faqat o'chirilgan: o'chgan satrni o'lchab bo'lmaydi, fayl yurgani esa ko'rinadi
         sums["ran"] += len(r.ran)
         sums["total"] += len(r.ran) + len(r.missed)
         if r.missed:
@@ -310,7 +318,7 @@ def check(cfg, ref: str = "HEAD", repo: str | None = None, progress=None, force:
             git(clone, "checkout", "--quiet", "--force", "--detach", c["sha"])       # o'lchov loyiha sozlamasiga qaraydi
             safe = set()
             packages.place(root, clone, git, safe)              # vosita qaysi o'lchov paketi borligini shu yerdan ko'radi
-            kinds, jobs, why_not = lines.plan(aimed.kinds, aimed.repos, {PurePosixPath(x).suffix for x in changed}, work / "satrlar")
+            kinds, jobs, why_not = lines.plan(aimed.kinds, aimed.repos, {PurePosixPath(x).suffix for x in changed}, work / "satrlar", changed)
             gauged = replace(aimed, kinds=kinds)
             if c["parent"]:
                 known = book["commits"].get(c["parent"]) or {}
@@ -329,7 +337,9 @@ def check(cfg, ref: str = "HEAD", repo: str | None = None, progress=None, force:
             new = atlas.look(clone)["files"]
             commands = {(k.kind, k.repo) for k in aimed.kinds.values() if k.driver == "command" and "static" not in k.kind}
             packs = any(PurePosixPath(x).name in study.PACKAGES | set(study.LOCKS) for x in changed)
-            rest, missed, sums = _touched(clone, c, changed, new, got_lines, {**why_not, **silent})
+            bare = bool(lacks) and any("node_modules" in k.requires for k in aimed.kinds.values() if k.driver == "command")
+            silent = {**why_not, **silent, **({".js": "paketlar ko'chirilmagani uchun testlar yurmadi"} if bare else {})}
+            rest, missed, sums = _touched(clone, c, changed, new, got_lines, silent)
             loose = unlinked(new, old or {}, rest)
             got = judge(cur, base, commands, None, loose, packs, missed)
             again = [k for k in aimed.kinds.values() if k.driver == "command" and any(x.startswith(f"{k.kind} · {k.repo} · ") for x in got["new"])]
@@ -338,7 +348,7 @@ def check(cfg, ref: str = "HEAD", repo: str | None = None, progress=None, force:
                 say(f"{len(got['new'])} ta yangi yiqilish: beqaror emasligini bilish uchun qayta yuradi")
                 _, _, second = runner.run(aimed, [f"={k.id}" for k in again], progress=progress, baseline=base["run_id"], commit=c)
                 got = judge(cur, base, commands, second, loose, packs, missed)
-            if lacks and any("node_modules" in k.requires for k in aimed.kinds.values() if k.driver == "command"):
+            if bare:
                 got["why"].insert(0, f"paketlar toza nusxaga ko'chirilmadi: {lacks}")
                 got["verdict"] = BROKE if got["new"] else UNCHECKED
             missing = _missing(root) if got["still"] or got["why"] or got["new"] else []
