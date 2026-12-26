@@ -5,6 +5,7 @@ o'rnatilmaydi. O'lchab bo'lmasa sababi qaytadi, hukm import qoidasiga tayanadi. 
 """
 import ast
 import io
+import json
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import tokenize
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path, PurePosixPath
+from urllib.parse import unquote, urlparse
 
 HOOKS = Path(__file__).with_name("hooks")
 LOOSE = ("<listcomp>", "<dictcomp>", "<setcomp>", "__annotate__", "__conditional_annotations__")     # Python versiyasiga qarab alohida blok emas yoki chaqirilmaydi
@@ -273,13 +275,134 @@ def _rust_read(out: Path, repo: Path) -> dict:
     return got
 
 
+# --- JavaScript, TypeScript ---
+
+JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
+JS_MUTE = re.compile(r"\s*(?://.*|/\*.*|\*.*|[\]})\s,;]*|(?:}\s*)?(?:else|finally|try)\s*\{?|['\"]use \w+['\"];?)$")
+RAW = "\0v8"                                             # belgi: faqat o'zgartirilmasdan yurgan JS o'lchangan
+
+
+def _js_plug(k, repo: Path, out: Path):
+    names = {Path(x).name for x in k.cmd}
+    if any(x.startswith("--coverage") or x == "--collectCoverage" for x in k.cmd):
+        return None, "buyruqda o'z qamrov sozlamasi bor"
+    if "vitest" in names:
+        has = [n for n in ("v8", "istanbul") if any((d / "node_modules/@vitest" / f"coverage-{n}").exists() for d in (repo, *repo.parents))]
+        if not has:
+            return None, "loyihada @vitest/coverage-v8 yo'q"
+        add = ["--coverage.enabled", f"--coverage.provider={has[0]}", "--coverage.reporter=json", f"--coverage.reportsDirectory={out / 'js'}", "--coverage.reportOnFailure=true",
+               *(f"--coverage.thresholds.{x}=0" for x in ("lines", "functions", "branches", "statements"))]
+    elif "jest" in names:                                # loyihaning o'z chegarasi buyruqni yiqitmasin
+        add = ["--coverage", "--coverageReporters=json", f"--coverageDirectory={out / 'js'}", "--coverageThreshold={}"]
+    else:
+        return replace(k, env={**k.env, "NODE_V8_COVERAGE": str(out / "v8")}), ""
+    return replace(k, cmd=[*k.cmd, *add]), ""
+
+
+def _js_read(out: Path, repo: Path) -> dict:
+    """Jest/Vitest: {("s"|"f", boshi, ustuni, oxiri, ustuni, yurganmi)}; V8: ("L", satr, blok boshi, …, yurganmi)."""
+    got, root = {}, repo.resolve()
+
+    def rel(p):
+        p = Path(p).resolve()
+        return p.relative_to(root).as_posix() if p.is_relative_to(root) else None
+    f = out / "js/coverage-final.json"
+    if f.is_file():
+        for name, v in json.loads(f.read_text(encoding="utf-8")).items():
+            r = rel(name)
+            if r is None:
+                continue
+            marks = got.setdefault(r, set())
+            for i, x in v["statementMap"].items():
+                marks.add(("s", x["start"]["line"], x["start"]["column"] or 0, x["end"]["line"], _end(x["end"]["column"]), v["s"][i] > 0))
+            for i, x in v["fnMap"].items():
+                marks.add(("f", x["decl"]["start"]["line"], x["decl"]["start"]["column"] or 0, x["loc"]["start"]["line"], 0, v["f"][i] > 0))
+        return got
+    for f in (out / "v8").glob("coverage-*.json"):
+        try:
+            scripts = json.loads(f.read_text(encoding="utf-8"))["result"]
+        except (OSError, ValueError, KeyError):
+            continue                                     # jarayon yozib tugatmasdan o'chirilgan
+        for s in scripts:
+            u = urlparse(s["url"])
+            r = rel(unquote(u.path)) if u.scheme == "file" else None
+            if r and PurePosixPath(r).suffix in (".js", ".mjs", ".cjs") and "node_modules" not in PurePosixPath(r).parts:
+                try:
+                    got.setdefault(r, set()).update(_v8((root / r).read_text(encoding="utf-8"), s["functions"]))
+                except (OSError, ValueError):
+                    got.pop(r, None)
+    if got:
+        got[RAW] = set()
+    return got
+
+
+def _end(column) -> int:
+    return column if isinstance(column, int) else 10 ** 6
+
+
+def _v8(text: str, functions: list) -> set:
+    """V8 oraliqlari → satr belgilari. Fayl yurgizishdan oldin o'zgartirilgan bo'lsa (Babel, tsx) joylar mos kelmaydi: ValueError."""
+    if not text.isascii():
+        text = "".join(c if ord(c) < 0x10000 else "xx" for c in text)       # V8 UTF-16 bo'yicha sanaydi
+    whole = next((x["ranges"][0] for x in functions if x["ranges"][0]["startOffset"] == 0 and not x["functionName"]), None)
+    if whole is None or whole["endOffset"] != len(text):
+        raise ValueError("fayl o'zgartirilib yurgan")
+    ranges = sorted(((r["startOffset"], r["endOffset"], r["count"]) for x in functions for r in x["ranges"]), key=lambda r: r[1] - r[0])
+    starts, out, at = [(x["ranges"][0]["startOffset"], x["ranges"][0]["count"]) for x in functions if x["ranges"][0] is not whole], set(), 0
+    for n, row in enumerate(text.split("\n"), 1):
+        body = row.rstrip().rstrip("{").rstrip()
+        if body.strip():
+            first, last = at + len(row) - len(row.lstrip()), at + len(body) - 1
+            for p in (first, last):
+                hit = next(r for r in ranges if r[0] <= p < r[1])[2] > 0
+                out.add(("L", n, p - at, n, 0, hit))
+            out |= {("L", n, 10 ** 6 + p - at, n, 0, c > 0) for p, c in starts if at <= p <= at + len(row)}
+        at += len(row) + 1
+    return out
+
+
+def js(text: str, nums: list, marks: set) -> Look:
+    src, out, hits = text.splitlines(), Look(), {}
+    for *key, hit in marks:                              # bir nechta jarayon yoki test turi: birida yurgani yetarli
+        hits[tuple(key)] = hits.get(tuple(key), False) or hit
+    lines_, heads, begin, spans_ = {}, {}, {}, []
+    for (kind, a, ca, b, cb), hit in hits.items():
+        if kind == "L":
+            lines_.setdefault(a, []).append(hit)
+        elif kind == "f":
+            for n in range(a, b + 1):
+                heads.setdefault(n, []).append(hit)
+        else:
+            begin.setdefault(a, []).append(hit)
+            spans_.append((b - a, cb - ca, a, b, hit))
+    spans_.sort()
+    for n in nums:
+        if n > len(src) or JS_MUTE.match(src[n - 1]):
+            continue
+        own = lines_.get(n, []) + heads.get(n, []) + begin.get(n, [])
+        if not own:                                      # ko'p satrli buyruqning davomi: eng ichkisi hal qiladi
+            own = [next((hit for _, _, a, b, hit in spans_ if a <= n <= b), None)]
+            if own == [None]:                            # import, tur, interfeys: fayl yurgan bo'lsa yetarli
+                if marks and not hits.values():
+                    continue
+                own = [any(hits.values())]
+        (out.ran if all(own) else out.missed).append(n)
+    return out
+
+
 # --- umumiy ---
 
 # kengaytma → (ulash, o'qish, solishtirish, yozuv chiqmasa sababi)
 TOOLS = {".py": (_python_env, _python_seen, python, "o'lchov yozilmadi (Python 3.12+ va PYTHONPATH kerak)"),
          ".go": (_go_plug, _go_read, partial(report, ".go"), "go test hisobot yozmadi"),
          ".rb": (_ruby_plug, _ruby_read, partial(report, ".rb"), "Ruby o'lchovi yozilmadi"),
-         ".rs": (_rust_plug, _rust_read, partial(report, ".rs"), "llvm-cov hisobot bermadi")}
+         ".rs": (_rust_plug, _rust_read, partial(report, ".rs"), "llvm-cov hisobot bermadi"),
+         ".js": (_js_plug, _js_read, js, "qamrov hisoboti yozilmadi")}
+
+
+def family(ext: str) -> str:
+    """Bitta vosita o'lchaydigan kengaytmalar bitta nom ostida: buyruqqa o'lchov bir marta ulanadi."""
+    return ".js" if ext in JS else ext
 
 
 def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
@@ -289,7 +412,7 @@ def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
         if k.driver != "command" or "static" in k.kind:
             continue
         where = out / str(len(jobs))                     # bitta buyruqqa bitta papka: tillar uni bitta o'zgaruvchidan o'qiydi
-        for ext in sorted(suffixes & set(TOOLS)):
+        for ext in sorted({family(x) for x in suffixes} & set(TOOLS)):
             new, reason = TOOLS[ext][0](kinds[i], repos[k.repo].path, where)
             if new is None:
                 why.setdefault(ext, reason)
@@ -315,15 +438,17 @@ def seen(jobs: list, root: Path) -> tuple:
             continue
         pre = repo.resolve().relative_to(root.resolve())
         for f, marks in part.items():
-            got.setdefault(ext, {}).setdefault((pre / f).as_posix(), set()).update(marks)
+            got.setdefault(ext, {}).setdefault(f if f == RAW else (pre / f).as_posix(), set()).update(marks)
     return got, {e: w for e, w in why.items() if e not in got}
 
 
 def look(root: Path, f: str, nums: list, got: dict) -> Look | None:
     """Bitta faylning o'zgargan satrlari. None — o'lchab bo'lmadi."""
-    ext = PurePosixPath(f).suffix
-    if ext not in got:
+    ext = family(PurePosixPath(f).suffix)
+    if ext not in got or RAW in got[ext] and f not in got[ext] and not f.endswith((".js", ".mjs", ".cjs")):
         return None
+    if f.endswith((".d.ts", ".d.mts", ".d.cts")):
+        return Look()                                    # faqat turlar, yuradigan narsasi yo'q
     try:
         return TOOLS[ext][2]((root / f).read_text(encoding="utf-8"), nums, got[ext].get(f, set()))
     except (OSError, SyntaxError, ValueError, tokenize.TokenError):

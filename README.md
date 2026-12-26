@@ -201,10 +201,12 @@ Commit vaqtinchalik toza nusxada yuradi va ota commit bilan solishtiriladi. Papk
 - **tekshirilmagan** — run tugamadi, ota commit yo'q, test yurmadi yoki o'zgargan satr testda yurgani ko'rinmadi (fayl va satr raqami aytiladi).
 - **buzmadi** — qolgan holat. Satr yurgani natijasi to'g'ri ekanini bildirmaydi: buni `test.mutation` ko'rsatadi.
 
-Satrlar Python 3.12+, Go, Ruby va Rust'da o'lchanadi (Rust uchun `rustc` bilan bir xil versiyali `llvm-cov` kerak); hech narsa o'rnatilmaydi. O'lchab bo'lmasa
-sababi aytiladi va importlarga qaraladi: o'zgargan faylga test bog'lanmagan yoki bu tilda buni bilib bo'lmasa — «tekshirilmagan». O'chirilgan satr o'lchanmaydi.
+Satrlar Python 3.12+, Go, Ruby, Rust (`rustc` bilan bir xil versiyali `llvm-cov` kerak), Jest, Vitest (`@vitest/coverage-v8` kerak) va `node --test` / Mocha bilan yurgan
+oddiy JS'da o'lchanadi; hech narsa o'rnatilmaydi. O'lchab bo'lmasa sababi aytiladi va importlarga qaraladi: o'zgargan faylga test bog'lanmagan yoki bu tilda buni
+bilib bo'lmasa — «tekshirilmagan». O'chirilgan satr o'lchanmaydi.
 
-Toza nusxada git'da yo'q narsalar (`.env`, `node_modules`) bo'lmaydi, Sinovçi ularni ko'chirmaydi va nomini aytadi. Muhitga `pip install -e` bilan ulangan loyihada
+`node_modules` papkangizdan toza nusxaga copy-on-write bilan ko'chiriladi, asl papkaga yozilmaydi. Shart: `package.json` dagi paketlar va lock fayl commit'dagi bilan bir xil
+bo'lsin; aks holda «tekshirilmagan», sababi bilan. Git'da yo'q boshqa narsalar (`.env`) ko'chirilmaydi, nomi aytiladi. Muhitga `pip install -e` bilan ulangan loyihada
 test asl papkadagi kodni yuklashi mumkin: bunday joyda hukmga ishonmang. Loyihada bir nechta git repo bo'lsa, `-r <repo>` bilan tanlanadi.
 Commit'dagi kod shu kompyuterda yuradi, shuning uchun begona branch'ni kuzatmang.
 

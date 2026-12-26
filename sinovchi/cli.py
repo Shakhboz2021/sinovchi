@@ -489,6 +489,8 @@ def _verdict_lines(e: dict) -> list:
                       ("outside", "yangi zaiflik, lekin commit paketlarga tegmagan")):
         if e[key]:
             out.append(f"     {name}: {len(e[key])} — " + "; ".join(e[key][:3]) + (" …" if len(e[key]) > 3 else ""))
+    if e.get("packages") and not any(e["packages"] in w for w in e["why"]):
+        out.append("     node_modules nusxaga ko'chirilmadi: " + e["packages"])
     n = e.get("lines") or {}                                 # 0023 dan oldingi hukmlarda yo'q
     if n.get("total"):
         out.append(f"     o'zgargan satrlar: {n['ran']}/{n['total']} testda yurgan (natijasi tekshirilgani emas)")

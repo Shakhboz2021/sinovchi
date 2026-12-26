@@ -248,6 +248,22 @@ class RunTest(TmpHome):
         self.assertFalse((repo / ".vitest.json").exists())
         self.assertIn("--outputFile=/tmp/sinovchi-out/vitest.json", s["cmd"])
 
+    def test_timestamp_that_looks_like_a_card(self):
+        from sinovchi.redact import luhn_ok, redact
+        at = next(str(n) for n in range(1798284900000, 1798284900099) if luhn_ok(str(n)))
+        self.assertNotEqual(redact(at), at)
+        mail = "ali" + "@example.invalid"
+        data = {"testResults": [{"name": "a.test.js", "startTime": int(at), "assertionResults": [
+            {"title": f"yozadi {mail}", "status": "failed", "failureMessages": [f"kutilgan {mail}"], "duration": 1.5}]}]}
+        (self.tmp / "log.txt").write_text(json.dumps(data), encoding="utf-8")
+        _, cfg = self.project({"web.unit": {"repo": "r", "cmd": [sys.executable, TOOL, "--print", str(self.tmp / "log.txt"), "--exit", "1"], "parser": "jest-json"}})
+        _, run_dir, got = runner.run(cfg)
+        s = next(x for x in got["suites"] if x["kind"] == "web.unit")
+        self.assertEqual((s["status"], len(s["cases"])), ("failed", 1))
+        for f in run_dir.rglob("*"):                     # yashirish avvalgidek hamma joyda ishlaydi
+            if f.is_file():
+                self.assertNotIn(mail.encode(), f.read_bytes(), f.name)
+
     def test_ac4_missing_tool(self):
         _, cfg = self.project({"be.unit": {"repo": "r", "cmd": ["cargo-yoq-xyz", "test"], "parser": "go-test"},
                                "be.static": {"repo": "r", "cmd": [sys.executable, TOOL], "parser": "exit"}})

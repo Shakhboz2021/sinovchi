@@ -338,6 +338,8 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
     if place and (place / VITEST).is_file():
         with log.open("a", encoding="utf-8") as fh:
             fh.write("\n" + (place / VITEST).read_text(encoding="utf-8", errors="replace") + "\n")
+    # natija asl matndan o'qiladi, keyin yashiriladi: niqob JSON ichidagi vaqt belgisini karta raqami deb olib, uni buzib qo'yardi
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
     _redact_file(log)
 
     cases, problems, findings, static_msg = [], [], [], ""
@@ -346,7 +348,7 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
     if k.parser == "flutter":
         moved = flutter.collect_failures(repo.path, test_dir, set(before or {}), t0,
                                          run_dir / "media" / fid)
-        cases = flutter.parse_machine(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        cases = flutter.parse_machine(text, repo.path)
         for c in cases:
             if c.status in ("failed", "error"):
                 cdir = str(Path(c.classname).parent) if c.classname else ""
@@ -355,10 +357,10 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
             problems.append(f"golden farq rasmlari: {len(moved)} ta (repo'dan natija papkasiga ko'chirildi)")
     elif spec["source"] == "log":
         try:
-            out = plugins.function(pl, spec["function"])(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+            out = plugins.function(pl, spec["function"])(text, repo.path)
         except Exception as e:  # noqa: BLE001 — parser plagin kodi
             out = None
-            problems.append(f"parser {k.parser}: {type(e).__name__}: {e}")
+            problems.append(redact(f"parser {k.parser}: {type(e).__name__}: {e}"))
         if produces == "tests":
             try:
                 cases = valid_cases(out, f"parser {k.parser}")
@@ -367,7 +369,7 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
         elif out is not None:
             cases, static_msg = static.to_cases(out, k.fail_on)
     elif k.parser == "dart-analyze":
-        findings = flutter.parse_analyze(log.read_text(encoding="utf-8", errors="replace"), repo.path)
+        findings = flutter.parse_analyze(text, repo.path)
         if findings or code == 0:
             cases, static_msg = static.to_cases(findings, k.fail_on)
     elif spec["source"] == "report":
@@ -391,7 +393,7 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
             suite.reports.append(str(out.relative_to(run_dir)))
         if spec.get("post") and cases:
             try:
-                plugins.function(pl, spec["post"])(cases, log.read_text(encoding="utf-8", errors="replace"), repo.path)
+                plugins.function(pl, spec["post"])(cases, text, repo.path)
             except Exception as e:  # noqa: BLE001
                 problems.append(f"parser {k.parser} (post): {type(e).__name__}: {e}")
         if produces == "findings" and parsed_any:
@@ -400,6 +402,9 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
     if env:                                              # kompyuter sozlamasi: yiqilgan test emas, bajarilmagan tekshiruv
         cases = [c for c in cases if c.classname != xcode.ENV]
         problems += [redact(x) for x in env]
+    if k.parser == "flutter" or spec["source"] == "log" or spec.get("post"):
+        for c in cases:
+            c.name, c.classname, c.message = redact(c.name), redact(c.classname), redact(c.message)
     suite.cases = cases
 
     if err:
