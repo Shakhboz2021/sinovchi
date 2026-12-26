@@ -236,6 +236,18 @@ class RunTest(TmpHome):
         self.assertTrue((run_dir / "logs" / "be.unit-go.r.log").is_file())
         self.assertEqual(data["summary"]["cases"], 3 + 2 + 5)
 
+    def test_vitest_5_writes_the_result_to_a_file(self):
+        tool = self.tmp / "vitest"                       # 5-versiya kabi: `--outputFile` bo'lmasa repo ichiga yozadi
+        tool.write_text("import pathlib, sys\nout = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--outputFile=')), '.vitest.json')\n"
+                        f"pathlib.Path(out).write_text(pathlib.Path({str(FIXTURES / 'vitest_json.txt')!r}).read_text(encoding='utf-8'), encoding='utf-8')\n"
+                        "print('JSON report written to ' + out)\nsys.exit(1)\n", encoding="utf-8")
+        repo, cfg = self.project({"web.unit": {"repo": "r", "cmd": [sys.executable, str(tool), "run", "--reporter=json"], "parser": "jest-json"}})
+        _, run_dir, data = runner.run(cfg)
+        s = next(x for x in data["suites"] if x["kind"] == "web.unit")
+        self.assertEqual((s["status"], len(s["cases"]), s["repo_changes"]), ("failed", 3, []))
+        self.assertFalse((repo / ".vitest.json").exists())
+        self.assertIn("--outputFile=/tmp/sinovchi-out/vitest.json", s["cmd"])
+
     def test_ac4_missing_tool(self):
         _, cfg = self.project({"be.unit": {"repo": "r", "cmd": ["cargo-yoq-xyz", "test"], "parser": "go-test"},
                                "be.static": {"repo": "r", "cmd": [sys.executable, TOOL], "parser": "exit"}})

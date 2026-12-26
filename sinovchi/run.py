@@ -115,6 +115,7 @@ def _exec(k: KindConf, cwd: Path, log: Path):
 
 
 OUT = "{out}"                                              # buyruq va reports da: repo'dan tashqaridagi vaqtinchalik papka
+VITEST = "vitest.json"
 
 
 def _fresh_reports(repo: Path, patterns, since: float, place: Path | None = None) -> list:
@@ -292,6 +293,8 @@ def _full_record(k: KindConf, s: results.Suite, repo: Path) -> dict:
 
 def _attempt(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="") -> results.Suite:
     """Buyruq `{out}` so'rasa, unga vaqtinchalik papka beriladi: hisobot va build repo'da iz qoldirmaydi, run'dan keyin o'chadi."""
+    if k.parser == "jest-json" and any(Path(c).name == "vitest" for c in k.cmd) and not any(c.startswith("--outputFile") for c in k.cmd):
+        k = replace(k, cmd=[*k.cmd, f"--outputFile={OUT}/{VITEST}"])         # Vitest 5 natijani terminalga emas, repo ichiga yozadi
     if not any(OUT in c for c in k.cmd):
         return _once(cfg, k, run_dir, before, files, tag)
     with tempfile.TemporaryDirectory(prefix="sinovchi-out-", ignore_cleanup_errors=True) as d:
@@ -332,6 +335,9 @@ def _once(cfg: Config, k: KindConf, run_dir: Path, before, files=None, tag="", p
     code, err = _exec(k, repo.path, log)
     suite.duration = time.time() - t0
     suite.exit_code = code
+    if place and (place / VITEST).is_file():
+        with log.open("a", encoding="utf-8") as fh:
+            fh.write("\n" + (place / VITEST).read_text(encoding="utf-8", errors="replace") + "\n")
     _redact_file(log)
 
     cases, problems, findings, static_msg = [], [], [], ""
