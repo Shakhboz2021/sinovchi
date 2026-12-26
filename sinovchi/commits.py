@@ -235,7 +235,7 @@ def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None
         ran = {p for p, s in pair.items() if s["status"] != "error"}
         gone = set(_tests(base)) - set(_tests(cur))
         out["removed"] = sorted(x for x in gone if any(x.startswith(f"{k} · {r} · ") for k, r in ran & commands))
-    for text, rs in zip(("o'zgargan kodga test bog'lanmagan", "bu tilda o'zgargan kodga test bog'langanini bilib bo'lmaydi"), loose):
+    for text, rs in zip(("o'zgargan kodga bog'langan test importlardan topilmadi", "bu tilda o'zgargan kodga test bog'langanini bilib bo'lmaydi"), loose):
         if rs:
             gaps.append(f"{text}: " + ", ".join(rs[:5]) + (f" va yana {len(rs) - 5} ta" if len(rs) > 5 else ""))
     return {"verdict": BROKE if out["new"] else UNCHECKED if gaps else FINE, "why": list(dict.fromkeys(gaps)),

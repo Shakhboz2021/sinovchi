@@ -135,7 +135,7 @@ class CommitTest(Repo):
         self.commit("pay", {"shop/pay.py": "def pay():\n    return 1\n"})
         e = self.check()
         self.assertEqual(e["verdict"], "tekshirilmagan")
-        self.assertEqual(e["why"], ["o'zgargan kodga test bog'lanmagan: shop/pay.py"])
+        self.assertEqual(e["why"], ["o'zgargan kodga bog'langan test importlardan topilmadi: shop/pay.py"])
         self.commit("docs", {"README.md": "x\n"})
         self.assertEqual(self.check()["verdict"], "buzmadi")
         self.commit("go", {"main.go": "package main\n"})
