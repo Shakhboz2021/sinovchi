@@ -279,6 +279,7 @@ def _rust_read(out: Path, repo: Path) -> dict:
 
 JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
 JS_MUTE = re.compile(r"\s*(?://.*|/\*.*|\*.*|[\]})\s,;]*|(?:}\s*)?(?:else|finally|try)\s*\{?|['\"]use \w+['\"];?)$")
+ALTERED = ("?", 0, 0, 0, 0, False)                         # belgi: fayl yurishdan oldin o'zgartirilgan, joylari mos emas
 RAW = "\0v8"                                             # belgi: faqat o'zgartirilmasdan yurgan JS o'lchangan
 
 
@@ -330,7 +331,7 @@ def _js_read(out: Path, repo: Path) -> dict:
                 try:
                     got.setdefault(r, set()).update(_v8((root / r).read_text(encoding="utf-8"), s["functions"]))
                 except (OSError, ValueError):
-                    got.pop(r, None)
+                    got.setdefault(r, set()).add(ALTERED)
     if got:
         got[RAW] = set()
     return got
@@ -397,12 +398,17 @@ TOOLS = {".py": (_python_env, _python_seen, python, "o'lchov yozilmadi (Python 3
          ".go": (_go_plug, _go_read, partial(report, ".go"), "go test hisobot yozmadi"),
          ".rb": (_ruby_plug, _ruby_read, partial(report, ".rb"), "Ruby o'lchovi yozilmadi"),
          ".rs": (_rust_plug, _rust_read, partial(report, ".rs"), "llvm-cov hisobot bermadi"),
-         ".js": (_js_plug, _js_read, js, "qamrov hisoboti yozilmadi")}
+         ".js": (_js_plug, _js_read, js, "qamrov hisoboti yozilmadi yoki fayl yurishdan oldin o'zgartirilgan")}
 
 
 def family(ext: str) -> str:
     """Bitta vosita o'lchaydigan kengaytmalar bitta nom ostida: buyruqqa o'lchov bir marta ulanadi."""
     return ".js" if ext in JS else ext
+
+
+def reason(ext: str) -> str:
+    """O'lchov umuman ishlagan, lekin shu fayl o'lchanmagan bo'lsa."""
+    return TOOLS[family(ext)][3] if family(ext) in TOOLS else "bu tilda satrlar o'lchanmaydi"
 
 
 def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
@@ -444,11 +450,11 @@ def seen(jobs: list, root: Path) -> tuple:
 
 def look(root: Path, f: str, nums: list, got: dict) -> Look | None:
     """Bitta faylning o'zgargan satrlari. None — o'lchab bo'lmadi."""
-    ext = family(PurePosixPath(f).suffix)
-    if ext not in got or RAW in got[ext] and f not in got[ext] and not f.endswith((".js", ".mjs", ".cjs")):
-        return None
     if f.endswith((".d.ts", ".d.mts", ".d.cts")):
         return Look()                                    # faqat turlar, yuradigan narsasi yo'q
+    ext = family(PurePosixPath(f).suffix)
+    if ext not in got or RAW in got[ext] and f not in got[ext] and not f.endswith((".js", ".mjs", ".cjs")) or ALTERED in got[ext].get(f, ()):
+        return None
     try:
         return TOOLS[ext][2]((root / f).read_text(encoding="utf-8"), nums, got[ext].get(f, set()))
     except (OSError, SyntaxError, ValueError, tokenize.TokenError):

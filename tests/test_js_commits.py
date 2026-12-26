@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from sinovchi import commits, config, lines, packages, paths
+from sinovchi import cli, commits, config, lines, packages, paths
 from test_commits import Repo
 
 SAMPLES = Path(os.environ.get("SINOVCHI_TEST_JS") or "/yoq")
@@ -97,11 +97,41 @@ class NodeTest(Js):
         def plain(src, dst):
             with mock.patch.object(packages.sys, "platform", "boshqa"), mock.patch.object(packages.shutil, "which", return_value=None):
                 return packages._copy(src, dst)
+        (self.app / "node_modules/link").symlink_to("twice")
         self.assertEqual(plain(self.app / "node_modules", self.tmp / "a"), "")
+        self.assertTrue((self.tmp / "a/link").is_symlink())
         self.assertTrue((self.tmp / "a/twice/index.js").is_file())
         with mock.patch.object(packages, "PLAIN_LIMIT", 10):
             self.assertIn("1 GB dan katta", plain(self.app / "node_modules", self.tmp / "b"))
         self.assertFalse((self.tmp / "b").exists())
+
+    def test_ac7_copy_failure_is_told(self):
+        self.commit("next", {"cart.js": CART + "\n"})
+        with mock.patch.object(packages, "_copy", return_value="joy yetmadi"):
+            self.assertIn("ko'chirilmadi: joy yetmadi", self.check()["why"][0])
+
+    def test_note_when_tests_do_not_need_the_packages(self):
+        f = paths.project_config("shop")
+        f.write_text(f.read_text(encoding="utf-8").replace('requires = ["node_modules"]\n', ""), encoding="utf-8")
+        self.cfg = config.load(f)
+        self.install(version="0.9.0")
+        self.commit("hujjat", {"README.md": "x\n", "cart.js": CART.replace("const twice = require('twice');", "const twice = (x) => x * 2;")})
+        self.check()
+        self.commit("yana", {"README.md": "y\n"})
+        e = self.check()
+        self.assertEqual(e["verdict"], "buzmadi")
+        self.assertTrue(any("nusxaga ko'chirilmadi" in x for x in cli._verdict_lines(e)))
+
+    def test_source_changed_while_loading_is_not_measured(self):
+        hook = "const m = require('node:module');\nconst old = m._extensions['.js'];\nm._extensions['.js'] = (mod, f) => f.endsWith('cart.js') ? mod._compile('/* babel */' + require('node:fs').readFileSync(f, 'utf8'), f) : old(mod, f);\n"
+        self.start({"hook.js": hook}, cmd=["node", "-r", "./hook.js", "--test"])
+        self.commit("teng", {"cart.js": CART.replace("/ 2 * n", "* n / 2")})
+        e = self.check()
+        self.assertEqual((e["verdict"], e["lines"]["total"], e["lines"]["unmeasured"]), ("buzmadi", 0, ["cart.js: qamrov hisoboti yozilmadi yoki fayl yurishdan oldin o'zgartirilgan"]))
+
+    def test_types_only_file(self):
+        self.commit("tur", {"types.d.ts": "export interface A { a: number }\n"})
+        self.assertEqual(self.check()["verdict"], "buzmadi")
 
     def test_env_file_is_still_left_out(self):
         (self.app / ".env").write_text("A=1\n", encoding="utf-8")
@@ -110,6 +140,17 @@ class NodeTest(Js):
 
 
 class V8Test(unittest.TestCase):
+    def test_own_coverage_flags_are_left_alone(self):
+        k = config.KindConf(id="be.unit", repo="app", cmd=["npx", "jest", "--coverage"])
+        self.assertEqual(lines._js_plug(k, Path("/yoq"), Path("/yoq")), (None, "buyruqda o'z qamrov sozlamasi bor"))
+
+    def test_unfinished_record_is_skipped(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "v8").mkdir()
+            (Path(d) / "v8/coverage-1.json").write_text('{"result": [', encoding="utf-8")
+            self.assertEqual(lines._js_read(Path(d), Path(d)), {})
+
     def test_changed_source_is_not_trusted(self):
         with self.assertRaises(ValueError):
             lines._v8("abc\n", [{"functionName": "", "ranges": [{"startOffset": 0, "endOffset": 90, "count": 1}]}])
@@ -136,6 +177,7 @@ class V8NodeTest(unittest.TestCase):
                 "class A {\n  one() {\n    return 1;\n  }\n}\nexports.A = A;\n")
         self.assertEqual(self.look(code, "")[1], [1, 2, 3, 5, 6, 7, 11, 13, 14])
         self.assertEqual(self.look(code, "m.f(1); m.g(1); new m.A().one()")[1], [5, 6, 7])
+        self.assertEqual(self.look(code, "m.f(); m.g(1); new m.A().one()")[1], [3, 5])          # sharti yurgan, `return 2` esa yo'q
         self.assertEqual(self.look(code, "m.f(1); m.f(0); m.f(); m.g(1); new m.A().one()")[1], [])
 
 

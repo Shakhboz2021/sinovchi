@@ -260,7 +260,7 @@ def _touched(clone: Path, c: dict, changed: list, new: dict, got: dict, why: dic
             sums["deleted"].append(f)
         r = lines.look(clone, f, nums, got)
         if r is None:
-            sums["unmeasured"].append(f"{f}: " + (why.get(lines.family(ext)) or "bu tilda satrlar o'lchanmaydi"))
+            sums["unmeasured"].append(f"{f}: " + (why.get(lines.family(ext)) or lines.reason(ext)))
             rest.append(f)
             continue
         if gone and not r.ran + r.missed:

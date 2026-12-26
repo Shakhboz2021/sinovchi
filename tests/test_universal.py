@@ -253,7 +253,7 @@ class RunTest(TmpHome):
         at = next(str(n) for n in range(1798284900000, 1798284900099) if luhn_ok(str(n)))
         self.assertNotEqual(redact(at), at)
         mail = "ali" + "@example.invalid"
-        data = {"testResults": [{"name": "a.test.js", "startTime": int(at), "assertionResults": [
+        data = {"testResults": [{"name": f"{mail}/a.test.js", "startTime": int(at), "assertionResults": [
             {"title": f"yozadi {mail}", "status": "failed", "failureMessages": [f"kutilgan {mail}"], "duration": 1.5}]}]}
         (self.tmp / "log.txt").write_text(json.dumps(data), encoding="utf-8")
         _, cfg = self.project({"web.unit": {"repo": "r", "cmd": [sys.executable, TOOL, "--print", str(self.tmp / "log.txt"), "--exit", "1"], "parser": "jest-json"}})
