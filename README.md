@@ -198,8 +198,11 @@ sinovchi commits -p <loyiha>          # hukmlar ro'yxati
 Commit vaqtinchalik toza nusxada yuradi va ota commit bilan solishtiriladi. Papka, indeks va `.git` o'zgarmaydi, saqlanmagan o'zgarish natijaga ta'sir qilmaydi.
 
 - **buzdi** — yangi yiqilgan test yoki yangi topilma bor. Yiqilgan testlar bir marta qayta yuradi: o'tsa, «beqaror».
-- **tekshirilmagan** — run tugamadi, ota commit yo'q, test yurmadi yoki o'zgargan kodga bog'langan test importlardan topilmadi (dinamik yuklanadigan kodda test bo'lsa ham shunday chiqadi). Go, Rust, Ruby, PHP kabi tillarda bog'lanish aniqlanmaydi, shuning uchun kod o'zgarsa ham shu hukm chiqadi.
-- **buzmadi** — qolgan holat. Bu har o'zgargan satr sinalgan degani emas: bog'lanish importlardan olinadi.
+- **tekshirilmagan** — run tugamadi, ota commit yo'q, test yurmadi yoki o'zgargan satr testda yurgani ko'rinmadi (fayl va satr raqami aytiladi).
+- **buzmadi** — qolgan holat. Satr yurgani natijasi to'g'ri ekanini bildirmaydi: buni `test.mutation` ko'rsatadi.
+
+Satrlar Python 3.12+, Go, Ruby va Rust'da o'lchanadi (Rust uchun `rustc` bilan bir xil versiyali `llvm-cov` kerak); hech narsa o'rnatilmaydi. O'lchab bo'lmasa
+sababi aytiladi va importlarga qaraladi: o'zgargan faylga test bog'lanmagan yoki bu tilda buni bilib bo'lmasa — «tekshirilmagan». O'chirilgan satr o'lchanmaydi.
 
 Toza nusxada git'da yo'q narsalar (`.env`, `node_modules`) bo'lmaydi, Sinovçi ularni ko'chirmaydi va nomini aytadi. Muhitga `pip install -e` bilan ulangan loyihada
 test asl papkadagi kodni yuklashi mumkin: bunday joyda hukmga ishonmang. Loyihada bir nechta git repo bo'lsa, `-r <repo>` bilan tanlanadi.

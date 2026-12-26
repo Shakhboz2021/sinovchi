@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
-from . import atlas, baseline, paths, remember, results, study, why
+from . import atlas, baseline, lines, paths, remember, results, study, why
 from . import run as runner
 from .redact import redact
 
@@ -25,6 +25,7 @@ READERS = {"inventory", "secrets", "formats", "sast", "deps", "infra", "license"
 CODE = set(study.LANGS) - study.NOT_LOGIC
 GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX")
 SCHEMA = 1
+RULE = "satr"                                            # hukm qoidasi o'zgarsa almashadi: eski hukm qayta ishlatilmaydi
 
 
 class CommitError(Exception):
@@ -154,7 +155,7 @@ def _aim(cfg, root: Path, names: list, clone: Path):
 
 
 def _sig(cfg) -> str:
-    return "|".join(f"{i}={runner._sig(k)}" for i, k in sorted(cfg.kinds.items()))
+    return RULE + "|" + "|".join(f"{i}={runner._sig(k)}" for i, k in sorted(cfg.kinds.items()))
 
 
 def _missing(root: Path) -> list:
@@ -201,9 +202,10 @@ def _tests(data: dict) -> dict:
     return {baseline.label(k): v for k, v in baseline._cases(data).items() if " @ " not in k[3]}
 
 
-def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None, loose=((), ()), packages: bool = True) -> dict:
+def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None, loose=((), ()), packages: bool = True,
+          missed=()) -> dict:
     """Ikki natijadan hukm. `commands` — loyihaning o'z testlari (tur, repo); `again` — yiqilganlar qayta yurgan natija;
-    `loose` — `unlinked` javobi; `packages` — commit paketlar ro'yxatini o'zgartirganmi."""
+    `loose` — `unlinked` javobi; `missed` — testda yurgani ko'rinmagan o'zgargan satrlar; `packages` — commit paketlar ro'yxatini o'zgartirganmi."""
     gaps, out = [], {"new": [], "fixed": [], "still": [], "flaky": [], "stopped": [], "removed": [], "outside": []}
     pair = {(s["kind"], s["repo"]): s for s in cur["suites"] if s["kind"] != "regression"}
     for (kind, repo), s in pair.items():
@@ -238,13 +240,40 @@ def judge(cur: dict, base: dict | None, commands: set, again: dict | None = None
     for text, rs in zip(("o'zgargan kodga bog'langan test importlardan topilmadi", "bu tilda o'zgargan kodga test bog'langanini bilib bo'lmaydi"), loose):
         if rs:
             gaps.append(f"{text}: " + ", ".join(rs[:5]) + (f" va yana {len(rs) - 5} ta" if len(rs) > 5 else ""))
+    if missed:
+        gaps.append("o'zgargan satr testda yurgani ko'rinmadi: " + "; ".join(missed[:5]) + (f" va yana {len(missed) - 5} fayl" if len(missed) > 5 else ""))
     return {"verdict": BROKE if out["new"] else UNCHECKED if gaps else FINE, "why": list(dict.fromkeys(gaps)),
             "messages": {x: bad[x] for x in out["new"] if bad.get(x)}, **out}
 
 
 # --- tekshirish ---
 
-def _measure(aimed, clone: Path, c: dict, base_run: str | None, progress) -> tuple:
+def _touched(clone: Path, c: dict, changed: list, new: dict, got: dict, why: dict) -> tuple:
+    """O'zgargan satrlar bo'yicha: (import qoidasiga qoladigan fayllar, yurmaganlari, hisobi)."""
+    g, rest, missed, sums = atlas.Graph(new), [], [], {"ran": 0, "total": 0, "unmeasured": [], "deleted": []}
+    for f in changed:
+        ext = PurePosixPath(f).suffix
+        if f not in new or ext not in CODE or g.is_test(f):
+            continue
+        nums, gone = lines.added(git(clone, "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", c["parent"], c["sha"], "--", f":(literal){f}"))
+        if gone:
+            sums["deleted"].append(f)
+        r = lines.look(clone, f, nums, got)
+        if r is None:
+            sums["unmeasured"].append(f"{f}: " + (why.get(ext) or "bu tilda satrlar o'lchanmaydi"))
+            rest.append(f)
+            continue
+        if gone and not r.ran + r.missed:
+            rest.append(f)                               # faqat o'chirilgan: o'chgan satrni o'lchab bo'lmaydi
+        sums["ran"] += len(r.ran)
+        sums["total"] += len(r.ran) + len(r.missed)
+        if r.missed:
+            missed.append(f"{f}:{lines.spans(r.missed)}")
+    return rest, missed, sums
+
+
+def _measure(aimed, clone: Path, c: dict, base_run: str | None, progress, jobs=()) -> tuple:
+    lines.reset(jobs)
     git(clone, "checkout", "--quiet", "--force", "--detach", c["sha"])
     git(clone, "clean", "-ffdxq")
     _, _, data = runner.run(aimed, progress=progress, baseline=base_run, commit=c)
@@ -275,32 +304,38 @@ def check(cfg, ref: str = "HEAD", repo: str | None = None, progress=None, force:
                 return was
             git(root, "clone", "--quiet", "--no-checkout", str(root), str(clone))
             base = old = None
+            changed = [x for x in git(root, "diff", "--name-only", "--no-renames", "-z", c["parent"], c["sha"]).split("\0") if x] if c["parent"] else []
+            git(clone, "checkout", "--quiet", "--force", "--detach", c["sha"])       # o'lchov loyiha sozlamasiga qaraydi
+            kinds, jobs, why_not = lines.plan(aimed.kinds, aimed.repos, {PurePosixPath(x).suffix for x in changed}, work / "satrlar")
+            gauged = replace(aimed, kinds=kinds)
             if c["parent"]:
                 known = book["commits"].get(c["parent"]) or {}
                 base = _read_run(aimed.name, known.get("run")) if known.get("sig") == sig else None
                 if base is None:
                     p = info(root, c["parent"])
                     say(f"ota commit {p['sha'][:7]} hali tekshirilmagan, avval u yuradi")
-                    rid, base = _measure(aimed, clone, p, None, progress)
+                    rid, base = _measure(gauged, clone, p, None, progress, jobs)
                     # faqat asos sifatida yurdi: hukmi bo'lmasa bo'sh qoladi, bo'lsa o'zgarmaydi
                     _edit(f, "commits", p["sha"], {**p, "verdict": "", **known, "run": rid, "sig": sig, "when": _now()})
                 git(clone, "checkout", "--quiet", "--force", "--detach", c["parent"])
                 old = atlas.look(clone)["files"]
             say(f"commit {c['sha'][:7]} yuradi: {c['subject']}")
-            rid, cur = _measure(aimed, clone, c, base["run_id"] if base else None, progress)
+            rid, cur = _measure(gauged, clone, c, base["run_id"] if base else None, progress, jobs)
+            got_lines, silent = lines.seen(jobs, clone)
             new = atlas.look(clone)["files"]
-            changed = [x for x in git(root, "diff", "--name-only", "--no-renames", "-z", c["parent"], c["sha"]).split("\0") if x] if old is not None else []
             commands = {(k.kind, k.repo) for k in aimed.kinds.values() if k.driver == "command" and "static" not in k.kind}
             packs = any(PurePosixPath(x).name in study.PACKAGES | set(study.LOCKS) for x in changed)
-            loose = unlinked(new, old or {}, changed)
-            got = judge(cur, base, commands, None, loose, packs)
+            rest, missed, sums = _touched(clone, c, changed, new, got_lines, {**why_not, **silent})
+            loose = unlinked(new, old or {}, rest)
+            got = judge(cur, base, commands, None, loose, packs, missed)
             again = [k for k in aimed.kinds.values() if k.driver == "command" and any(x.startswith(f"{k.kind} · {k.repo} · ") for x in got["new"])]
             if again:
+                # o'lchovsiz yuradi: o'lchov tufayli yiqilgani «buzdi» bo'lib qolmasin
                 say(f"{len(got['new'])} ta yangi yiqilish: beqaror emasligini bilish uchun qayta yuradi")
                 _, _, second = runner.run(aimed, [f"={k.id}" for k in again], progress=progress, baseline=base["run_id"], commit=c)
-                got = judge(cur, base, commands, second, loose, packs)
+                got = judge(cur, base, commands, second, loose, packs, missed)
             missing = _missing(root) if got["still"] or got["why"] or got["new"] else []
-            entry = {**c, "run": rid, "sig": sig, "when": _now(), "duration": cur["duration"], "missing": missing, **got}
+            entry = {**c, "run": rid, "sig": sig, "when": _now(), "duration": cur["duration"], "missing": missing, "lines": sums, **got}
             _edit(f, "commits", c["sha"], entry)
             runner.clean(aimed.name, cfg.keep_runs)
             return entry

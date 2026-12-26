@@ -89,7 +89,7 @@ class CommitTest(Repo):
 
     def test_ac3_old_failure_is_not_blamed_and_fix_is_seen(self):
         self.commit("break", {"shop/cart.py": CART.replace("p * n", "p")})
-        self.commit("other", {"shop/cart.py": CART.replace("p * n", "p") + "\n\ndef empty():\n    return []\n"})
+        self.commit("other", {"shop/cart.py": CART.replace("p * n", "p") + "\n# boshqa\n"})
         e = self.check()
         self.assertEqual((e["verdict"], e["new"], len(e["still"])), ("buzmadi", [], 1))
         self.commit("fix", {"shop/cart.py": CART})
@@ -135,7 +135,7 @@ class CommitTest(Repo):
         self.commit("pay", {"shop/pay.py": "def pay():\n    return 1\n"})
         e = self.check()
         self.assertEqual(e["verdict"], "tekshirilmagan")
-        self.assertEqual(e["why"], ["o'zgargan kodga bog'langan test importlardan topilmadi: shop/pay.py"])
+        self.assertEqual(e["why"], ["o'zgargan satr testda yurgani ko'rinmadi: shop/pay.py:1-2"])
         self.commit("docs", {"README.md": "x\n"})
         self.assertEqual(self.check()["verdict"], "buzmadi")
         self.commit("go", {"main.go": "package main\n"})

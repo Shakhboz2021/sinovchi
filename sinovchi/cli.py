@@ -489,6 +489,13 @@ def _verdict_lines(e: dict) -> list:
                       ("outside", "yangi zaiflik, lekin commit paketlarga tegmagan")):
         if e[key]:
             out.append(f"     {name}: {len(e[key])} — " + "; ".join(e[key][:3]) + (" …" if len(e[key]) > 3 else ""))
+    n = e.get("lines") or {}                                 # 0023 dan oldingi hukmlarda yo'q
+    if n.get("total"):
+        out.append(f"     o'zgargan satrlar: {n['ran']}/{n['total']} testda yurgan (natijasi tekshirilgani emas)")
+    if n.get("unmeasured"):
+        out.append("     satrlar o'lchanmadi, importlarga qaraldi: " + "; ".join(n["unmeasured"][:3]) + (" …" if len(n["unmeasured"]) > 3 else ""))
+    if n.get("deleted"):
+        out.append("     o'chirilgan satrlar bor, ularni o'lchab bo'lmaydi: " + ", ".join(n["deleted"][:3]) + (" …" if len(n["deleted"]) > 3 else ""))
     if e["missing"]:
         out.append("     git'da yo'q, toza nusxaga tushmagan: " + ", ".join(e["missing"]))
     return out
