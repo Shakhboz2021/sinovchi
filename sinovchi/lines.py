@@ -276,7 +276,7 @@ def _rust_read(out: Path, repo: Path) -> dict:
 # --- umumiy ---
 
 # kengaytma → (ulash, o'qish, solishtirish, yozuv chiqmasa sababi)
-TOOLS = {".py": (_python_env, _python_seen, python, "o'lchov yozilmadi (Python 3.12+ kerak)"),
+TOOLS = {".py": (_python_env, _python_seen, python, "o'lchov yozilmadi (Python 3.12+ va PYTHONPATH kerak)"),
          ".go": (_go_plug, _go_read, partial(report, ".go"), "go test hisobot yozmadi"),
          ".rb": (_ruby_plug, _ruby_read, partial(report, ".rb"), "Ruby o'lchovi yozilmadi"),
          ".rs": (_rust_plug, _rust_read, partial(report, ".rs"), "llvm-cov hisobot bermadi")}
@@ -288,8 +288,8 @@ def plan(kinds: dict, repos: dict, suffixes: set, out: Path) -> tuple:
     for i, k in kinds.items():
         if k.driver != "command" or "static" in k.kind:
             continue
+        where = out / str(len(jobs))                     # bitta buyruqqa bitta papka: tillar uni bitta o'zgaruvchidan o'qiydi
         for ext in sorted(suffixes & set(TOOLS)):
-            where = out / f"{len(jobs)}"
             new, reason = TOOLS[ext][0](kinds[i], repos[k.repo].path, where)
             if new is None:
                 why.setdefault(ext, reason)

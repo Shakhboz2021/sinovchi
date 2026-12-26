@@ -203,6 +203,11 @@ class CommitLinesTest(Repo):
         self.commit("extra", {"shop/extra.py": "def one():\n    return 1\n", "tests/test_extra.py": load})
         self.assertEqual(self.check()["verdict"], "buzmadi")
 
+    def test_two_languages_in_one_commit(self):
+        self.commit("ikki", {"shop/cart.py": CART.replace("p * n for p, n", "n * p for p, n"), "tool.rb": "x = 1\n"})
+        e = self.check()
+        self.assertEqual((e["lines"]["ran"], e["lines"]["unmeasured"]), (1, ["tool.rb: Ruby o'lchovi yozilmadi"]))
+
     def test_ac5_comment_only(self):
         self.commit("refund", {"shop/cart.py": REFUND})
         self.commit("izoh", {"shop/cart.py": REFUND.replace("    return paid", "    # so'mda\n    return paid")})
@@ -222,7 +227,7 @@ class CommitLinesTest(Repo):
         self.commit("refund", {"shop/cart.py": REFUND})
         e = self.check()
         self.assertEqual((e["verdict"], e["lines"]["total"]), ("buzmadi", 0))
-        self.assertEqual(e["lines"]["unmeasured"], ["shop/cart.py: o'lchov yozilmadi (Python 3.12+ kerak)"])
+        self.assertEqual(e["lines"]["unmeasured"], ["shop/cart.py: o'lchov yozilmadi (Python 3.12+ va PYTHONPATH kerak)"])
 
     def test_ac9_failure_caused_by_measuring(self):
         odd = TEST + "\n    def test_env(self):\n        import os\n        self.assertNotIn('SINOVCHI_LINES', os.environ)\n"
