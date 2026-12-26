@@ -547,12 +547,12 @@ def gaps(cfg: Config) -> list:
     return want
 
 
-def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra=None, only_extra=False, changed=False) -> tuple:
+def run(cfg: Config, kinds=None, repos=None, progress=None, baseline=None, extra=None, only_extra=False, changed=False, commit=None) -> tuple:
     """(Run, run_dir, results dict). extra(run_dir, progress) → [Suite] — oldin yuritiladi (qabul ssenariylari);
     only_extra — sozlangan turlarsiz, faqat extra; changed — faqat o'zgarish ta'sir qilgan test fayllari (aniqlab bo'lmasa — to'liq)."""
     chosen = [] if only_extra else select(cfg, kinds, repos)
     rid, run_dir = new_run_dir(cfg.name)
-    run = results.Run(project=cfg.name, run_id=rid, started=_now_iso())
+    run = results.Run(project=cfg.name, run_id=rid, started=_now_iso(), commit=commit)
     t0 = time.time()
     _STOP.clear()
     first = list(extra(run_dir, progress)) if extra else []

@@ -50,6 +50,7 @@ class Run:
     suites: list = field(default_factory=list)
     regression: dict | None = None
     gaps: list = field(default_factory=list)
+    commit: dict | None = None                    # {sha, parent, subject} — toza nusxada tekshirilgan commit
 
     def summary(self) -> dict:
         """Regressiya suite'i hisobga olinmaydi — u boshqa suite'lardagi yiqilishlarni takrorlaydi."""
@@ -88,6 +89,7 @@ class Run:
             "suites": [_clean(asdict(s)) for s in self.suites],
             **({"regression": self.regression} if self.regression is not None else {}),
             "gaps": list(self.gaps),
+            **({"commit": self.commit} if self.commit else {}),
         }
 
 
@@ -103,7 +105,7 @@ def _clean(d: dict) -> dict:
 
 def from_dict(data: dict) -> Run:
     return Run(project=data.get("project", ""), run_id=data.get("run_id", ""), started=data.get("started", ""), finished=data.get("finished", ""),
-               duration=data.get("duration", 0.0), regression=data.get("regression"), gaps=list(data.get("gaps", [])),
+               duration=data.get("duration", 0.0), regression=data.get("regression"), gaps=list(data.get("gaps", [])), commit=data.get("commit"),
                suites=[Suite(**{**s, "cases": [Case(**c) for c in s["cases"]]}) for s in data["suites"]])
 
 

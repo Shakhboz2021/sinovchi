@@ -12,7 +12,7 @@ import threading
 import tomllib
 from pathlib import Path
 
-from . import __version__, baseline, config, detect, dismiss, handoff, paths, remember, report, results
+from . import __version__, baseline, commits, config, detect, dismiss, handoff, paths, remember, report, results
 from . import run as runner
 from . import scenario as scen
 from . import verify as verify_mod
@@ -476,6 +476,64 @@ def cmd_run(args):
     return 0 if data["status"] in ("passed", "flaky", "skipped", "not_applicable") else 1
 
 
+MARK = {commits.BROKE: "❌", commits.FINE: "✅", commits.UNCHECKED: "⚠️"}
+
+
+def _verdict_lines(e: dict) -> list:
+    """Bitta commit hukmi: nima buzildi, nega, nima isbotlanmagan."""
+    out = [f"{MARK[e['verdict']]} {e['sha'][:7]} {e['subject']}: {e['verdict']}"]
+    out += [f"     buzildi: {x}" + (f" — {e['messages'][x]}" if e["messages"].get(x) else "") for x in e["new"][:10]]
+    out += [f"     … yana {len(e['new']) - 10} ta"] * (len(e["new"]) > 10)
+    out += [f"     sababi: {w}" for w in e["why"]]
+    for key, name in (("fixed", "tuzaldi"), ("still", "oldindan yiqilgan"), ("flaky", "beqaror"), ("stopped", "endi yurmaydi"), ("removed", "o'chirilgan test"),
+                      ("outside", "yangi zaiflik, lekin commit paketlarga tegmagan")):
+        if e[key]:
+            out.append(f"     {name}: {len(e[key])} — " + "; ".join(e[key][:3]) + (" …" if len(e[key]) > 3 else ""))
+    if e["missing"]:
+        out.append("     git'da yo'q, toza nusxaga tushmagan: " + ", ".join(e["missing"]))
+    return out
+
+
+def _signals() -> None:
+    if threading.current_thread() is threading.main_thread():
+        for s in (signal.SIGTERM, signal.SIGINT):            # `watch &` da shell SIGINT ni o'chiradi, bu testlarga ham o'tib qolardi
+            signal.signal(s, signal.default_int_handler)
+    for k in commits.GIT_ENV:                                # git hook ichidan chaqirilsa, bular asl repo'ga ishora qiladi
+        os.environ.pop(k, None)
+
+
+def cmd_commit(args):
+    _signals()
+    prog = None if args.quiet or args.json else (lambda m: print(m + "\n", end="", flush=True))
+    e = commits.check(_cfg(args), args.sha, args.repo, prog, args.again)
+    print(json.dumps(e, ensure_ascii=False, indent=2) if args.json else "\n".join(_verdict_lines(e)))
+    return {commits.FINE: 0, commits.BROKE: 1}.get(e["verdict"], 3)
+
+
+def cmd_watch(args):
+    _signals()
+    cfg = _cfg(args)
+    root, names = commits.source(cfg, args.repo)
+    os.nice(10)                                              # fon ishi: Mac'dagi asosiy ishga xalaqit bermasin
+    print(f"{root} kuzatilmoqda. To'xtatish: Ctrl-C", flush=True)
+    commits.watch(cfg, names[0], None if args.quiet else (lambda m: print(m + "\n", end="", flush=True)),
+                  lambda e: print("\n".join(_verdict_lines(e)), flush=True))
+    return 0
+
+
+def cmd_commits(args):
+    got = commits.history(_cfg(args), args.repo)[:args.last]
+    if args.json:
+        print(json.dumps(got, ensure_ascii=False, indent=2))
+        return 0
+    for e in got:
+        note = f"{len(e['new'])} ta yangi yiqilish" if e["new"] else e["why"][0] if e["why"] else f"tuzaldi: {len(e['fixed'])}" if e["fixed"] else ""
+        print(f"{MARK[e['verdict']]} {e['sha'][:7]}  {e['verdict']:14}  {e['subject'][:60]}" + (f"  — {note}" if note else ""))
+    if not got:
+        print("Hali commit tekshirilmagan: sinovchi commit yoki sinovchi watch")
+    return 0
+
+
 def cmd_mcp(args):
     from . import mcp
     return mcp.serve()
@@ -810,6 +868,25 @@ def build_parser():
     sp.add_argument("--video", action="store_true", help="ovozli video xulosa ham tayyorlash")
     sp.set_defaults(fn=cmd_run)
 
+    sp = with_cfg(sub.add_parser("commit", help="bitta commit'ni toza nusxada tekshirish va ota commit bilan solishtirish"))
+    sp.add_argument("sha", nargs="?", default="HEAD", help="commit (sukut: HEAD)")
+    sp.add_argument("-r", "--repo", help="loyihada bir nechta git repo bo'lsa, qaysi biri")
+    sp.add_argument("--again", action="store_true", help="hukmi bor bo'lsa ham qayta tekshirish")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("-q", "--quiet", action="store_true")
+    sp.set_defaults(fn=cmd_commit)
+
+    sp = with_cfg(sub.add_parser("watch", help="yangi commit'larni kuzatib, har birini tekshirish"))
+    sp.add_argument("-r", "--repo", help="loyihada bir nechta git repo bo'lsa, qaysi biri")
+    sp.add_argument("-q", "--quiet", action="store_true")
+    sp.set_defaults(fn=cmd_watch)
+
+    sp = with_cfg(sub.add_parser("commits", help="tekshirilgan commit'lar va hukmlari"))
+    sp.add_argument("-r", "--repo", help="loyihada bir nechta git repo bo'lsa, qaysi biri")
+    sp.add_argument("--last", type=int, default=20, help="nechta (sukut: 20)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_commits)
+
     sp = with_cfg(sub.add_parser("verify", help="vazifani tekshirish: spec'dagi har AC uchun qabul ssenariysi + regressiya"))
     sp.add_argument("--spec-file", required=True, help="vazifa spec'i (docs/specs/NNNN-….md)")
     sp.add_argument("--scenarios", help="ssenariylar papkasi (sukut: ~/.config/sinovchi/projects/<loyiha>/scenarios/NNNN)")
@@ -930,7 +1007,7 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.fn(args)
-    except config.ConfigError as e:
+    except (config.ConfigError, commits.CommitError) as e:
         return _err(str(e))
     except FileNotFoundError as e:
         return _err(str(e))

@@ -19,7 +19,7 @@ _NOTE = re.compile(r"(?:; )?xato emas deb yopilgan: \d+(?:, ochiq qolgan xato: \
 
 
 def path(project: str):
-    return paths.projects_dir() / f"{project}.dismissed.json"
+    return paths.projects_dir() / f"{project.partition('@')[0]}.dismissed.json"      # commit run'lari (`nom@commit`) shu loyihaniki
 
 
 def load(project: str) -> list:
@@ -53,9 +53,17 @@ def _item_key(x: dict) -> tuple:
     return x["kind"], x["repo"], x["classname"], x["name"], x["message"]
 
 
+def _short(name: str) -> str:
+    """«qoida @ repo/yo'l» → «qoida @ yo'l»: bir nechta repo'li loyihaning bitta repo'si yurganda topilma nomida repo bo'lmaydi."""
+    rule, _, where = name.partition(" @ ")
+    return f"{rule} @ {where.partition('/')[2]}" if "/" in where else name
+
+
 def apply(project: str, suites: list) -> int:
     """Belgilarni suite'larga qo'llaydi (avvalgilarini olib tashlab). → yopilgan topilmalar soni."""
     items, used, reopened = load(project), set(), []
+    if "@" in project:                                   # commit run'i: belgi to'liq loyihada ham, bitta repo'da ham qo'yilgan bo'lishi mumkin
+        items = items + [{**x, "name": _short(x["name"]), "at": _short(x["at"])} for x in items if _short(x["name"]) != x["name"]]
     for s in suites:
         s.message = _NOTE.sub("", s.message)
         before = any(c.status in BAD or c.was in BAD for c in s.cases)

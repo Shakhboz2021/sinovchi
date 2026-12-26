@@ -189,6 +189,22 @@ Sozlama, manifest, resurs o'zgargan yoki bog'lanish noaniq bo'lsa — to'liq yur
 Ro'yxatdan chiqarilgan loyiha qayta qo'shilsa, sozlamasi tiklanadi; fayllar o'zgargan bo'lsa, yangi aniqlangan turlar qo'shiladi.
 To'liq qayta o'rganish: `sinovchi study -p <loyiha>`.
 
+### Har commit alohida
+```
+sinovchi commit -p <loyiha> [<sha>]   # bitta commit (sukut: HEAD); chiqish kodi: 0 buzmadi, 1 buzdi, 3 tekshirilmagan
+sinovchi watch -p <loyiha>            # yangi commit'larni kuzatib, har birini tartib bilan tekshiradi
+sinovchi commits -p <loyiha>          # hukmlar ro'yxati
+```
+Commit vaqtinchalik toza nusxada yuradi va ota commit bilan solishtiriladi. Papka, indeks va `.git` o'zgarmaydi, saqlanmagan o'zgarish natijaga ta'sir qilmaydi.
+
+- **buzdi** — yangi yiqilgan test yoki yangi topilma bor. Yiqilgan testlar bir marta qayta yuradi: o'tsa, «beqaror».
+- **tekshirilmagan** — run tugamadi, ota commit yo'q, test yurmadi yoki o'zgargan kodga test bog'lanmagan. Go, Rust, Ruby, PHP kabi tillarda bog'lanish aniqlanmaydi, shuning uchun kod o'zgarsa ham shu hukm chiqadi.
+- **buzmadi** — qolgan holat. Bu har o'zgargan satr sinalgan degani emas: bog'lanish importlardan olinadi.
+
+Toza nusxada git'da yo'q narsalar (`.env`, `node_modules`) bo'lmaydi, Sinovçi ularni ko'chirmaydi va nomini aytadi. Muhitga `pip install -e` bilan ulangan loyihada
+test asl papkadagi kodni yuklashi mumkin: bunday joyda hukmga ishonmang. Loyihada bir nechta git repo bo'lsa, `-r <repo>` bilan tanlanadi.
+Commit'dagi kod shu kompyuterda yuradi, shuning uchun begona branch'ni kuzatmang.
+
 ### Testlarning o'zi ishonchlimi
 Sukut bo'yicha o'chiq (sekin), tanlansa yuradi: `sinovchi run -p <loyiha> -k test.mutation`.
 

@@ -79,6 +79,27 @@
       "items": {
         "type": "string"
       }
+    },
+    "commit": {
+      "type": "object",
+      "required": [
+        "sha",
+        "parent",
+        "subject"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40,64}$"
+        },
+        "parent": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {
